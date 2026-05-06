@@ -22,24 +22,5 @@ pub use position::PositionDao;
 pub use signal::SignalDao;
 pub use stats::StatsDao;
 
-/// DAO 错误类型
-#[derive(Debug, thiserror::Error)]
-pub enum DaoError {
-    #[error("Database error: {0}")]
-    Database(#[from] sqlx::Error),
-
-    #[error("Record not found: {0}")]
-    NotFound(String),
-}
-
-impl From<DaoError> for crate::utils::error::AppError {
-    fn from(err: DaoError) -> Self {
-        match err {
-            DaoError::Database(e) => crate::utils::error::AppError::Database(e.to_string()),
-            DaoError::NotFound(msg) => crate::utils::error::AppError::NotFound(msg),
-        }
-    }
-}
-
-/// DAO Result 类型别名
-pub type DaoResult<T> = std::result::Result<T, DaoError>;
+/// DAO Result 类型别名 - 直接使用 sqlx::Error
+pub type DaoResult<T> = std::result::Result<T, sqlx::Error>;

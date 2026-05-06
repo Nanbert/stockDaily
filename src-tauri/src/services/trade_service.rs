@@ -1,10 +1,10 @@
-use crate::bind_opt;
 use crate::db::models::{CreateTradeDto, CreateTradeSetDto, FeeConfig, Trade, TradeType, TradeCategory, TradeStatus, UpdateTradeDto};
 use crate::services::config_service::get_fee_config_tx;
 use crate::services::trade_set_service::TradeSetService;
 use crate::utils::error::{AppError, Result};
+use crate::bind_opt;
 use chrono::Local;
-use sqlx::{QueryBuilder, SqlitePool, SqliteConnection};
+use sqlx::{SqlitePool, SqliteConnection, QueryBuilder};
 
 fn calculate_fees_with_config(
     trade_type: TradeType,

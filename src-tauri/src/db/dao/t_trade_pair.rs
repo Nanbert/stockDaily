@@ -108,19 +108,6 @@ impl TTradePairDao {
         Ok(())
     }
 
-    /// 删除某个交易集的所有做T配对（使用事务）
-    pub async fn delete_by_set_id_tx(
-        tx: &mut SqliteConnection,
-        set_id: i64,
-    ) -> DaoResult<()> {
-        sqlx::query("DELETE FROM t_trade_pairs WHERE trade_set_id = ?")
-            .bind(set_id)
-            .execute(&mut *tx)
-            .await?;
-
-        Ok(())
-    }
-
     /// 获取交易的数量和价格（使用事务）
     pub async fn get_trade_quantity_price_tx(
         tx: &mut SqliteConnection,

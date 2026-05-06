@@ -12,7 +12,7 @@ impl TradeSetOperationDao {
     pub async fn list_by_set_id(
         pool: &SqlitePool,
         set_id: i64,
-    ) -> DaoResult<Vec<crate::db::models::TradeSetOperation>> {
+    ) -> Result<Vec<crate::db::models::TradeSetOperation>, sqlx::Error> {
         use crate::db::queries;
 
         let ops = sqlx::query_as::<_, crate::db::models::TradeSetOperation>(

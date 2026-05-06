@@ -3,7 +3,7 @@
 use crate::bind_opt;
 use crate::db::models::{CreateTradeSetDto, TradeSet};
 use crate::db::queries;
-use super::{DaoError, DaoResult};
+use super::DaoResult;
 use sqlx::{QueryBuilder, SqliteConnection, SqlitePool};
 
 /// TradeSet 数据访问对象
@@ -16,10 +16,6 @@ impl TradeSetDao {
             .bind(id)
             .fetch_one(pool)
             .await
-            .map_err(|e| match e {
-                sqlx::Error::RowNotFound => DaoError::NotFound(format!("TradeSet {} not found", id)),
-                _ => DaoError::Database(e),
-            })
     }
 
     /// 获取股票的进行中交易集
