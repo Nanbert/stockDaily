@@ -1,0 +1,354 @@
+import { useState, useEffect } from 'react'
+import { Table, Card, Tag, Button, DatePicker, Descriptions, Spin, Tabs, Input } from 'antd'
+import { EyeOutlined, SearchOutlined } from '@ant-design/icons'
+import { useNavigate } from 'react-router-dom'
+import type { Dayjs } from 'dayjs'
+import { tradeSetApi } from '@/api'
+import PageHeader from '@/components/PageHeader'
+import type { TradeSet } from '@/types'
+import { calculateAllPnl, formatPnl, formatYield } from '@/utils/pnl'
+
+const { RangePicker } = DatePicker
+const { TabPane } = Tabs
+
+export default function ClosedTradeList() {
+  const [openSets, setOpenSets] = useState<TradeSet[]>([])
+  const [closedSets, setClosedSets] = useState<TradeSet[]>([])
+  const [loading, setLoading] = useState(true)
+  const [searchText, setSearchText] = useState('')
+  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null)
+  const navigate = useNavigate()
+
+  const loadData = async () => {
+    setLoading(true)
+    try {
+      const [open, closed] = await Promise.all([
+        tradeSetApi.getAllTradeSets('OPEN'),
+        tradeSetApi.getAllTradeSets('CLOSED'),
+      ])
+      setOpenSets(open || [])
+      setClosedSets(closed || [])
+    } catch (e) {
+      console.error('加载完整交易失败:', e)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadData()
+  }, [])
+
+  const openColumns = [
+    {
+      title: '股票',
+      key: 'stock',
+      width: 150,
+      render: (_: any, record: TradeSet) => (
+        <div>
+          <div style={{ fontWeight: 500 }}>{record.stock_name}</div>
+          <div style={{ fontSize: 12, color: '#999' }}>{record.stock_code}</div>
+        </div>
+      ),
+    },
+    {
+      title: '建仓日期',
+      dataIndex: 'start_date',
+      key: 'start_date',
+      width: 120,
+    },
+    {
+      title: '当前持仓',
+      dataIndex: 'current_quantity',
+      key: 'current_quantity',
+      width: 120,
+      align: 'center' as const,
+      render: (qty: number) => <Tag color="blue">{qty}</Tag>,
+    },
+    {
+      title: '平均成本',
+      dataIndex: 'avg_cost',
+      key: 'avg_cost',
+      width: 120,
+      align: 'center' as const,
+      render: (cost: number) => cost.toFixed(2),
+    },
+    {
+      title: '现价',
+      dataIndex: 'current_price',
+      key: 'current_price',
+      width: 120,
+      align: 'center' as const,
+      render: (price: number | null) => {
+        if (price === null || price === undefined) {
+          return <span style={{ color: '#999' }}>--</span>
+        }
+        return <span style={{ fontSize: 16, fontWeight: 'bold' }}>{price.toFixed(2)}</span>
+      },
+    },
+    {
+      title: '总盈亏',
+      key: 'total_pnl',
+      width: 140,
+      align: 'center' as const,
+      render: (_: any, record: TradeSet) => {
+        const currentPrice = record.current_price
+        if (currentPrice === null || currentPrice === undefined) {
+          return <span style={{ color: '#999' }}>--</span>
+        }
+        // 使用与后端一致的公式
+        const pnl = calculateAllPnl(record)
+        const pnlText = formatPnl(pnl.total_pnl)
+        const yieldText = formatYield(pnl.yield_rate)
+        return (
+          <div style={{ textAlign: 'center' }}>
+            <div style={{
+              fontSize: 16,
+              fontWeight: 'bold',
+              color: pnlText.color,
+              marginBottom: 4,
+            }}>
+              {pnlText.text}
+            </div>
+            <div style={{ fontSize: 12, color: yieldText.color }}>
+              {yieldText.text}
+            </div>
+          </div>
+        )
+      },
+    },
+    {
+      title: '做T盈亏',
+      dataIndex: 'total_t_pnl',
+      key: 'total_t_pnl',
+      width: 120,
+      align: 'center' as const,
+      render: (pnl: number) => (
+        <span style={{ color: pnl >= 0 ? '#52c41a' : '#ff4d4f' }}>
+          {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 100,
+      render: (_: any, record: TradeSet) => (
+        <Button
+          type="text"
+          icon={<EyeOutlined />}
+          size="small"
+          onClick={() => navigate(`/closed-trades/${record.id}`)}
+        >
+          详情
+        </Button>
+      ),
+    },
+  ]
+
+  const closedColumns = [
+    {
+      title: '股票',
+      key: 'stock',
+      width: 150,
+      render: (_: any, record: TradeSet) => (
+        <div>
+          <div style={{ fontWeight: 500 }}>{record.stock_name}</div>
+          <div style={{ fontSize: 12, color: '#999' }}>{record.stock_code}</div>
+        </div>
+      ),
+    },
+    {
+      title: '建仓日期',
+      dataIndex: 'start_date',
+      key: 'start_date',
+      width: 120,
+    },
+    {
+      title: '平仓日期',
+      dataIndex: 'end_date',
+      key: 'end_date',
+      width: 120,
+    },
+    {
+      title: '持有天数',
+      dataIndex: 'hold_days',
+      key: 'hold_days',
+      width: 100,
+      align: 'center' as const,
+      render: (days: number) => <Tag color="geekblue">{days} 天</Tag>,
+    },
+    {
+      title: '总盈亏',
+      dataIndex: 'net_profit',
+      key: 'net_profit',
+      width: 140,
+      align: 'center' as const,
+      render: (pnl: number, record: TradeSet) => {
+        const totalInvestment = record.avg_cost * (record.total_buy_quantity - record.total_sell_quantity) || record.total_buy_amount
+        const pnlPercent = totalInvestment > 0
+          ? (pnl / totalInvestment * 100)
+          : 0
+        return (
+          <div style={{ textAlign: 'center' }}>
+            <div style={{
+              fontSize: 16,
+              fontWeight: 'bold',
+              color: pnl >= 0 ? '#52c41a' : '#ff4d4f',
+              marginBottom: 4,
+            }}>
+              {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}
+            </div>
+            <div style={{ fontSize: 12, color: pnl >= 0 ? '#52c41a' : '#ff4d4f' }}>
+              {pnlPercent >= 0 ? '+' : ''}{pnlPercent.toFixed(2)}%
+            </div>
+          </div>
+        )
+      },
+    },
+    {
+      title: '做T盈亏',
+      dataIndex: 'total_t_pnl',
+      key: 'total_t_pnl',
+      width: 120,
+      align: 'center' as const,
+      render: (pnl: number) => (
+        <span style={{ color: pnl >= 0 ? '#52c41a' : '#ff4d4f' }}>
+          {pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 100,
+      render: (_: any, record: TradeSet) => (
+        <Button
+          type="text"
+          icon={<EyeOutlined />}
+          size="small"
+          onClick={() => navigate(`/closed-trades/${record.id}`)}
+        >
+          详情
+        </Button>
+      ),
+    },
+  ]
+
+  // 搜索过滤
+  const filterBySearch = (data: TradeSet[]) => {
+    if (!searchText) return data
+    return data.filter(set =>
+      set.stock_name.includes(searchText) ||
+      set.stock_code.includes(searchText)
+    )
+  }
+
+  // 日期过滤
+  const filterByDate = (data: TradeSet[]) => {
+    if (!dateRange || dateRange.length < 2) return data
+    const start = dateRange[0].format('YYYY-MM-DD')
+    const end = dateRange[1].format('YYYY-MM-DD')
+    return data.filter(set => set.start_date >= start && set.start_date <= end)
+  }
+
+  const filteredOpenSets = filterByDate(filterBySearch(openSets))
+  const filteredClosedSets = filterByDate(filterBySearch(closedSets))
+
+  if (loading) {
+    return (
+      <div style={{ textAlign: 'center', padding: 100 }}>
+        <Spin size="large" />
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="完整交易"
+        extra={
+          <Button icon={<SearchOutlined />} onClick={loadData}>
+            刷新
+          </Button>
+        }
+      />
+
+      <Card>
+        <Tabs defaultActiveKey="open">
+          <TabPane tab={`进行中 (${openSets.length})`} key="open">
+            <Descriptions column={3} style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="总持仓">{openSets.length} 只</Descriptions.Item>
+              <Descriptions.Item label="总市值">
+                {openSets.reduce((sum, set) => sum + (set.current_price || set.avg_cost) * set.current_quantity, 0).toFixed(2)} 元
+              </Descriptions.Item>
+              <Descriptions.Item label="持仓成本">
+                {openSets.reduce((sum, set) => sum + set.avg_cost * set.current_quantity, 0).toFixed(2)} 元
+              </Descriptions.Item>
+            </Descriptions>
+
+            <div style={{ marginBottom: 16, display: 'flex', gap: 16 }}>
+              <Input
+                placeholder="搜索股票代码/名称"
+                prefix={<SearchOutlined />}
+                allowClear
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                style={{ width: 250 }}
+              />
+              <RangePicker
+                placeholder={['开始日期', '结束日期']}
+                value={dateRange}
+                onChange={(dates) => setDateRange(dates as [Dayjs, Dayjs] | null)}
+              />
+            </div>
+
+            <Table
+              columns={openColumns}
+              dataSource={filteredOpenSets}
+              rowKey="id"
+              pagination={{ pageSize: 20, showSizeChanger: true }}
+            />
+          </TabPane>
+
+          <TabPane tab={`已平仓 (${closedSets.length})`} key="closed">
+            <Descriptions column={3} style={{ marginBottom: 16 }}>
+              <Descriptions.Item label="已平仓">{closedSets.length} 只</Descriptions.Item>
+              <Descriptions.Item label="总盈亏">
+                <span style={{
+                  color: closedSets.reduce((sum, set) => sum + set.net_profit, 0) >= 0 ? '#52c41a' : '#ff4d4f',
+                  fontWeight: 'bold',
+                }}>
+                  {closedSets.reduce((sum, set) => sum + set.net_profit, 0).toFixed(2)} 元
+                </span>
+              </Descriptions.Item>
+            </Descriptions>
+
+            <div style={{ marginBottom: 16, display: 'flex', gap: 16 }}>
+              <Input
+                placeholder="搜索股票代码/名称"
+                prefix={<SearchOutlined />}
+                allowClear
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                style={{ width: 250 }}
+              />
+              <RangePicker
+                placeholder={['开始日期', '结束日期']}
+                value={dateRange}
+                onChange={(dates) => setDateRange(dates as [Dayjs, Dayjs] | null)}
+              />
+            </div>
+
+            <Table
+              columns={closedColumns}
+              dataSource={filteredClosedSets}
+              rowKey="id"
+              pagination={{ pageSize: 20, showSizeChanger: true }}
+            />
+          </TabPane>
+        </Tabs>
+      </Card>
+    </div>
+  )
+}

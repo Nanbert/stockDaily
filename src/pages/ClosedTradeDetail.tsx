@@ -1,0 +1,363 @@
+import { useState, useEffect } from 'react'
+import { Card, Descriptions, Typography, Space, Button, Tag, Spin, Table, Alert, message } from 'antd'
+import { ArrowLeftOutlined } from '@ant-design/icons'
+import { useParams, useNavigate } from 'react-router-dom'
+import dayjs from 'dayjs'
+import { tradeSetApi, tTradeApi } from '@/api'
+import type { TradeSet, TradeSetOperation, TradeCategory, TPairWithDetail, TradeSetPnl } from '@/types'
+
+const { Title } = Typography
+
+export default function ClosedTradeDetail() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const [tradeSet, setTradeSet] = useState<TradeSet | null>(null)
+  const [operations, setOperations] = useState<TradeSetOperation[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    loadDetail()
+  }, [id])
+
+  const [tPairs, setTPairs] = useState<TPairWithDetail[]>([])
+  const [pnl, setPnl] = useState<TradeSetPnl | null>(null)
+
+  const loadDetail = async () => {
+    if (!id) {
+      setError('缺少交易ID参数')
+      return
+    }
+    const parsedId = parseInt(id)
+    if (isNaN(parsedId)) {
+      setError(`无效的交易ID: ${id}`)
+      return
+    }
+    setLoading(true)
+    setError(null)
+    try {
+      const [setResult, pairs, pnlResult] = await Promise.all([
+        tradeSetApi.getTradeSetById(parsedId),
+        tTradeApi.getTTradePairsBySet(parsedId),
+        tradeSetApi.calculatePnl(parsedId),
+      ])
+
+      setTradeSet(setResult[0])
+      setOperations(setResult[1])
+      setTPairs(pairs)
+      setPnl(pnlResult)
+    } catch (e: any) {
+      console.error('加载交易详情失败:', e)
+      const errorMsg = e?.toString() || '加载失败'
+      setError(errorMsg)
+      message.error('加载交易详情失败: ' + errorMsg)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const getHoldOperations = () => {
+    return operations
+      .filter(op => op.trade_category === 'INIT' || op.trade_category === 'ADD')
+      .sort((a, b) => a.trade_date.localeCompare(b.trade_date))
+  }
+
+  const tPairColumns = [
+    {
+      title: '买入日期',
+      dataIndex: 'buy_date',
+      key: 'buy_date',
+      width: 120,
+    },
+    {
+      title: '卖出日期',
+      dataIndex: 'sell_date',
+      key: 'sell_date',
+      width: 120,
+    },
+    {
+      title: '持仓天数',
+      dataIndex: 'hold_days',
+      key: 'hold_days',
+      width: 100,
+      render: (days: number) => `${days}天`,
+    },
+    {
+      title: '买入价格',
+      dataIndex: 'buy_price',
+      key: 'buy_price',
+      width: 120,
+      render: (price: number) => price.toFixed(2),
+    },
+    {
+      title: '卖出价格',
+      dataIndex: 'sell_price',
+      key: 'sell_price',
+      width: 120,
+      render: (price: number) => price.toFixed(2),
+    },
+    {
+      title: '数量',
+      dataIndex: 'quantity',
+      key: 'quantity',
+      width: 100,
+    },
+    {
+      title: '手续费合计',
+      key: 'total_fee',
+      width: 120,
+      render: (_: any, record: any) => {
+        return ((record.buy_commission || 0) + (record.buy_transfer_fee || 0) +
+                (record.sell_commission || 0) + (record.sell_stamp_tax || 0) +
+                (record.sell_transfer_fee || 0)).toFixed(2)
+      },
+    },
+    {
+      title: '做T净收益',
+      key: 'net_t_pnl',
+      width: 140,
+      render: (_: any, record: any) => {
+        const netPnl = record.t_pnl || 0
+        return (
+          <span style={{ color: netPnl >= 0 ? '#52c41a' : '#ff4d4f', fontWeight: 'bold' }}>
+            {netPnl >= 0 ? '+' : ''}{netPnl.toFixed(2)}
+          </span>
+        )
+      },
+    },
+  ]
+
+  const holdOpColumns = [
+    {
+      title: '日期',
+      dataIndex: 'trade_date',
+      key: 'trade_date',
+      width: 120,
+    },
+    {
+      title: '类型',
+      dataIndex: 'trade_category',
+      key: 'category',
+      width: 100,
+      render: (category: TradeCategory) => (
+        <Tag color={category === 'INIT' ? 'green' : 'gold'}>
+          {category === 'INIT' ? '建仓' : '加仓'}
+        </Tag>
+      ),
+    },
+    {
+      title: '数量',
+      dataIndex: 'quantity',
+      key: 'quantity',
+      width: 100,
+    },
+    {
+      title: '价格',
+      dataIndex: 'price',
+      key: 'price',
+      width: 120,
+      render: (price: number) => price.toFixed(2),
+    },
+    {
+      title: '金额',
+      dataIndex: 'amount',
+      key: 'amount',
+      width: 120,
+      render: (amount: number) => amount.toFixed(2),
+    },
+    {
+      title: '佣金',
+      dataIndex: 'commission',
+      key: 'commission',
+      width: 100,
+      render: (v: number) => v.toFixed(2),
+    },
+    {
+      title: '过户费',
+      dataIndex: 'transfer_fee',
+      key: 'transfer_fee',
+      width: 100,
+      render: (v: number) => v.toFixed(3),
+    },
+    {
+      title: '手续费合计',
+      key: 'total_fee',
+      width: 120,
+      render: (_: any, record: any) => {
+        return (record.commission + record.transfer_fee).toFixed(2)
+      },
+    },
+  ]
+
+  if (loading) {
+    return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />
+  }
+
+  if (error) {
+    return (
+      <Space direction="vertical" style={{ width: '100%', padding: 24 }}>
+        <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/closed-trades')}>
+          返回列表
+        </Button>
+        <Alert
+          message="加载失败"
+          description={error}
+          type="error"
+          showIcon
+          action={
+            <Button size="small" onClick={loadDetail}>
+              重试
+            </Button>
+          }
+        />
+      </Space>
+    )
+  }
+
+  if (!tradeSet) {
+    return (
+      <Space direction="vertical" style={{ width: '100%', padding: 24 }}>
+        <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/closed-trades')}>
+          返回列表
+        </Button>
+        <Alert message="交易不存在" type="warning" showIcon />
+      </Space>
+    )
+  }
+
+  const isClosed = tradeSet.status === 'CLOSED'
+  const holdOps = getHoldOperations()
+
+  // 计算配对的持仓天数
+  const tPairsWithHoldDays = tPairs.map(pair => {
+    const buyDate = dayjs(pair.buy_date)
+    const sellDate = dayjs(pair.sell_date)
+    return {
+      ...pair,
+      hold_days: sellDate.diff(buyDate, 'day'),
+    }
+  })
+
+  const getClosePrice = (): number | null => {
+    if (!isClosed) return null
+    const sells = operations
+      .filter(op => op.trade_type === 'SELL')
+      .sort((a, b) => b.trade_date.localeCompare(a.trade_date))
+    return sells.length > 0 ? sells[0].price : null
+  }
+
+  const closePrice = getClosePrice()
+
+  const calculateHoldDays = (): number => {
+    if (isClosed) {
+      return tradeSet.hold_days
+    }
+    const start = dayjs(tradeSet.start_date)
+    const now = dayjs()
+    return now.diff(start, 'day')
+  }
+
+  const displayHoldDays = calculateHoldDays()
+
+  // 使用后端统一计算的盈亏数据
+  // 已平仓：直接使用后端计算的 net_profit
+  // 未平仓：使用后端实时计算的 total_pnl
+  const totalProfit = isClosed ? tradeSet.net_profit : pnl?.total_pnl ?? null
+  const holdProfit = pnl?.floating_pnl ?? 0
+
+  const priceLabel = isClosed ? '平仓价格' : '现价'
+  const displayPrice = isClosed ? closePrice : tradeSet.current_price
+
+  return (
+    <div>
+      <Space style={{ marginBottom: 24 }}>
+        <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/closed-trades')}>
+          返回列表
+        </Button>
+        <Title level={3} style={{ margin: 0 }}>
+          {tradeSet.stock_name} ({tradeSet.stock_code})
+        </Title>
+        <Tag color={isClosed ? 'default' : 'processing'}>
+          {isClosed ? '已完成' : '进行中'}
+        </Tag>
+      </Space>
+
+      <Card title="核心指标" style={{ marginBottom: 24 }}>
+        <Descriptions bordered column={4}>
+          <Descriptions.Item label="建仓日期">{tradeSet.start_date}</Descriptions.Item>
+          <Descriptions.Item label="平仓日期">{tradeSet.end_date || '-'}</Descriptions.Item>
+          <Descriptions.Item label="持仓数量">
+            <Tag color="blue">{tradeSet.current_quantity}</Tag>
+          </Descriptions.Item>
+          <Descriptions.Item label="平均成本" contentStyle={{ fontWeight: 'bold' }}>
+            {tradeSet.avg_cost.toFixed(2)}
+          </Descriptions.Item>
+          <Descriptions.Item label={priceLabel} contentStyle={{ fontSize: 16, fontWeight: 'bold' }}>
+            {displayPrice ? displayPrice.toFixed(2) : '-'}
+          </Descriptions.Item>
+          <Descriptions.Item label="持仓天数">
+            {displayHoldDays}天
+          </Descriptions.Item>
+          <Descriptions.Item label="加仓次数">{holdOps.length - 1}次</Descriptions.Item>
+          <Descriptions.Item label="做T次数">{tradeSet.t_count}次</Descriptions.Item>
+          <Descriptions.Item label="总手续费">
+            <strong>{(tradeSet.total_commission + tradeSet.total_stamp_tax + tradeSet.total_transfer_fee).toFixed(2)}</strong>
+          </Descriptions.Item>
+          <Descriptions.Item label="总佣金">
+            {tradeSet.total_commission.toFixed(2)}
+          </Descriptions.Item>
+          <Descriptions.Item label="总印花税">
+            {tradeSet.total_stamp_tax.toFixed(2)}
+          </Descriptions.Item>
+          <Descriptions.Item label="总过户费">
+            {tradeSet.total_transfer_fee.toFixed(2)}
+          </Descriptions.Item>
+          <Descriptions.Item label="做T成功率">
+            {tradeSet.t_count > 0
+              ? `${((tradeSet.t_success_count / tradeSet.t_count) * 100).toFixed(1)}%`
+              : '-'}
+          </Descriptions.Item>
+          <Descriptions.Item label="做T总利润" contentStyle={{
+            color: tradeSet.total_t_pnl >= 0 ? '#52c41a' : '#ff4d4f',
+            fontWeight: 'bold',
+            fontSize: 16
+          }}>
+            {tradeSet.total_t_pnl >= 0 ? '+' : ''}{tradeSet.total_t_pnl.toFixed(2)}
+          </Descriptions.Item>
+          <Descriptions.Item label={isClosed ? '平仓盈亏' : '持仓盈亏'} contentStyle={{
+            color: holdProfit && holdProfit >= 0 ? '#52c41a' : '#ff4d4f',
+            fontWeight: 'bold',
+            fontSize: 16
+          }}>
+            {holdProfit !== null ? `${holdProfit >= 0 ? '+' : ''}${holdProfit.toFixed(2)}` : '-'}
+          </Descriptions.Item>
+          <Descriptions.Item label="总盈亏" contentStyle={{
+            color: totalProfit && totalProfit >= 0 ? '#52c41a' : '#ff4d4f',
+            fontWeight: 'bold',
+            fontSize: 20
+          }}>
+            {totalProfit !== null ? `${totalProfit >= 0 ? '+' : ''}${totalProfit.toFixed(2)}` : '-'}
+          </Descriptions.Item>
+        </Descriptions>
+      </Card>
+
+      <Card title="做T明细" style={{ marginBottom: 24 }}>
+        <Table
+          columns={tPairColumns}
+          dataSource={tPairsWithHoldDays}
+          rowKey="id"
+          pagination={false}
+        />
+      </Card>
+
+      <Card title="底仓明细">
+        <Table
+          columns={holdOpColumns}
+          dataSource={holdOps}
+          rowKey="id"
+          pagination={false}
+        />
+      </Card>
+    </div>
+  )
+}
