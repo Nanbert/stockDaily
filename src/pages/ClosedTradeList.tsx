@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Table, Card, Tag, Button, DatePicker, Descriptions, Spin, Tabs, Input } from 'antd'
+import { Table, Card, Tag, Button, DatePicker, Descriptions, Spin, Tabs, Input, message } from 'antd'
 import { EyeOutlined, SearchOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import type { Dayjs } from 'dayjs'
 import { tradeSetApi } from '@/api'
 import PageHeader from '@/components/PageHeader'
-import type { TradeSet } from '@/types'
-import { calculateAllPnl, formatPnl, formatYield } from '@/utils/pnl'
+import type { TradeSet, BatchPnlResult } from '@/types'
+import { formatPnl, formatYield } from '@/utils/pnl'
 
 const { RangePicker } = DatePicker
 const { TabPane } = Tabs
@@ -14,6 +14,7 @@ const { TabPane } = Tabs
 export default function ClosedTradeList() {
   const [openSets, setOpenSets] = useState<TradeSet[]>([])
   const [closedSets, setClosedSets] = useState<TradeSet[]>([])
+  const [pnlMap, setPnlMap] = useState<Map<number, BatchPnlResult>>(new Map())
   const [loading, setLoading] = useState(true)
   const [searchText, setSearchText] = useState('')
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null)
@@ -28,8 +29,18 @@ export default function ClosedTradeList() {
       ])
       setOpenSets(open || [])
       setClosedSets(closed || [])
+
+      // 批量计算进行中交易的盈亏（使用后端统一公式，避免前后端不一致）
+      const openIds = (open || []).filter(s => s.current_price !== null).map(s => s.id)
+      if (openIds.length > 0) {
+        const pnlResults = await tradeSetApi.batchCalculatePnl(openIds)
+        const newPnlMap = new Map<number, BatchPnlResult>()
+        pnlResults.forEach(p => newPnlMap.set(p.trade_set_id, p))
+        setPnlMap(newPnlMap)
+      }
     } catch (e) {
       console.error('加载完整交易失败:', e)
+      message.error('加载数据失败')
     } finally {
       setLoading(false)
     }
@@ -92,12 +103,10 @@ export default function ClosedTradeList() {
       width: 140,
       align: 'center' as const,
       render: (_: any, record: TradeSet) => {
-        const currentPrice = record.current_price
-        if (currentPrice === null || currentPrice === undefined) {
+        const pnl = pnlMap.get(record.id)
+        if (!pnl) {
           return <span style={{ color: '#999' }}>--</span>
         }
-        // 使用与后端一致的公式
-        const pnl = calculateAllPnl(record)
         const pnlText = formatPnl(pnl.total_pnl)
         const yieldText = formatYield(pnl.yield_rate)
         return (

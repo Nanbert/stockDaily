@@ -30,6 +30,7 @@ import {
   TradeJournal,
   CreateJournalDto,
   UpdateJournalDto,
+  TradeSetForLink,
   getJournalTypeLabel,
   journalTypeOptions,
 } from '@/api'
@@ -50,7 +51,18 @@ export default function TradeJournalPage() {
   const [allTags, setAllTags] = useState<string[]>([])
   const [selectedType, setSelectedType] = useState<string>()
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null)
+  const [tradeSetsForLink, setTradeSetsForLink] = useState<TradeSetForLink[]>([])
+  const [selectedTradeSetId, setSelectedTradeSetId] = useState<number | null>(null)
   const [form] = Form.useForm()
+
+  const loadTradeSetsForLink = async () => {
+    try {
+      const data = await journalApi.getTradeSetsForJournalLink()
+      setTradeSetsForLink(data || [])
+    } catch (e) {
+      console.error('加载可关联交易集失败:', e)
+    }
+  }
 
   const loadJournals = async () => {
     try {
@@ -89,28 +101,34 @@ export default function TradeJournalPage() {
 
   const handleAdd = () => {
     setEditingJournal(null)
+    setSelectedTradeSetId(null)
     form.resetFields()
     form.setFieldsValue({
       journalDate: dayjs(),
       journalType: 'GENERAL',
     })
+    loadTradeSetsForLink()
     setIsModalOpen(true)
   }
 
   const handleEdit = (record: TradeJournal) => {
     setEditingJournal(record)
+    setSelectedTradeSetId(record.tradeSetId || null)
     form.setFieldsValue({
       title: record.title,
       content: record.content,
       stockCode: record.stockCode,
       stockName: record.stockName,
       journalType: record.journalType,
+      tradeSetId: record.tradeSetId,
+      operationId: record.operationId,
       tags: record.tags,
       emotionScore: record.emotionScore,
       executionScore: record.executionScore,
       actionItems: record.actionItems,
       journalDate: dayjs(record.journalDate),
     })
+    loadTradeSetsForLink()
     setIsModalOpen(true)
   }
 
@@ -366,6 +384,47 @@ export default function TradeJournalPage() {
             </Col>
           </Row>
 
+          {/* 关联选择器 */}
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item
+                name="tradeSetId"
+                label="关联完整交易"
+                extra="选择关联的完整交易，可进一步关联具体操作"
+              >
+                <Select
+                  allowClear
+                  placeholder="选择完整交易"
+                  onChange={(value) => setSelectedTradeSetId(value)}
+                  options={tradeSetsForLink.map(ts => ({
+                    value: ts.tradeSetId,
+                    label: `${ts.stockName} (${ts.startDate}) ${ts.status === 'OPEN' ? '持仓中' : '已平仓'}`,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
+                name="operationId"
+                label="关联具体操作"
+                extra="关联建仓/加仓/做T/平仓等具体操作"
+              >
+                <Select
+                  allowClear
+                  placeholder="先选择完整交易，再选择具体操作"
+                  disabled={!selectedTradeSetId}
+                  options={
+                    (tradeSetsForLink.find(ts => ts.tradeSetId === selectedTradeSetId)?.operations || [])
+                      .map(op => ({
+                        value: op.operationId,
+                        label: op.description,
+                      }))
+                  }
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+
           <Form.Item
             name="content"
             label="内容"
@@ -455,6 +514,12 @@ export default function TradeJournalPage() {
               {(viewJournal.stockCode || viewJournal.stockName) && (
                 <Descriptions.Item label="关联股票">
                   {viewJournal.stockCode} {viewJournal.stockName}
+                </Descriptions.Item>
+              )}
+              {viewJournal.tradeSetId && (
+                <Descriptions.Item label="关联交易">
+                  #{viewJournal.tradeSetId}
+                  {viewJournal.operationId && ` (操作 #${viewJournal.operationId})`}
                 </Descriptions.Item>
               )}
               {viewJournal.emotionScore && (

@@ -78,16 +78,6 @@ pub enum SignalType {
     Neutral,
 }
 
-impl SignalType {
-    pub fn as_str(&self) -> &str {
-        match self {
-            SignalType::Positive => "POSITIVE",
-            SignalType::Negative => "NEGATIVE",
-            SignalType::Neutral => "NEUTRAL",
-        }
-    }
-}
-
 // ========== 共享验证工具函数 ==========
 
 fn validate_stock_code(code: &str) -> Result<(), String> {
@@ -504,18 +494,6 @@ pub enum JournalType {
     General,          // 通用记录
 }
 
-impl JournalType {
-    pub fn as_str(&self) -> &str {
-        match self {
-            JournalType::BuyAnalysis => "BUY_ANALYSIS",
-            JournalType::HoldObservation => "HOLD_OBSERVATION",
-            JournalType::SellReflection => "SELL_REFLECTION",
-            JournalType::DailyReview => "DAILY_REVIEW",
-            JournalType::General => "GENERAL",
-        }
-    }
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, Type)]
 #[serde(rename_all = "snake_case")]
 pub struct TradeJournal {
@@ -526,6 +504,7 @@ pub struct TradeJournal {
     pub stock_name: Option<String>,
     pub trade_id: Option<i64>,
     pub trade_set_id: Option<i64>,
+    pub operation_id: Option<i64>,  // 关联完整交易中的具体操作
     pub journal_type: JournalType,
     pub tags: Option<String>,
     pub emotion_score: Option<i64>,
@@ -544,6 +523,7 @@ pub struct CreateJournalDto {
     pub stock_name: Option<String>,
     pub trade_id: Option<i64>,
     pub trade_set_id: Option<i64>,
+    pub operation_id: Option<i64>,  // 关联完整交易中的具体操作
     pub journal_type: JournalType,
     pub tags: Option<String>,
     pub emotion_score: Option<i64>,
@@ -588,6 +568,7 @@ pub struct UpdateJournalDto {
     pub stock_name: Option<String>,
     pub trade_id: Option<i64>,
     pub trade_set_id: Option<i64>,
+    pub operation_id: Option<i64>,  // 关联完整交易中的具体操作
     pub journal_type: Option<JournalType>,
     pub tags: Option<String>,
     pub emotion_score: Option<i64>,
@@ -627,6 +608,31 @@ impl UpdateJournalDto {
     }
 }
 
+/// 用于日志关联选择的操作信息
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct OperationForLink {
+    pub operation_id: i64,
+    pub trade_id: i64,
+    pub trade_set_id: i64,
+    pub category: TradeCategory,
+    pub date: String,
+    pub quantity: f64,
+    pub price: f64,
+    pub amount: f64,
+    pub description: String,
+}
+
+/// 用于日志关联选择的完整交易信息
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct TradeSetForLink {
+    pub trade_set_id: i64,
+    pub stock_code: String,
+    pub stock_name: String,
+    pub start_date: String,
+    pub status: TradeStatus,
+    pub operations: Vec<OperationForLink>,
+}
+
 #[derive(Debug, Deserialize, Type)]
 pub struct JournalQueryParams {
     pub stock_code: Option<String>,
@@ -634,7 +640,6 @@ pub struct JournalQueryParams {
     pub journal_type: Option<String>,
     pub start_date: Option<String>,
     pub end_date: Option<String>,
-    pub tags: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
 }

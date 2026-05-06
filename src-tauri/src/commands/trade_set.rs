@@ -1,6 +1,6 @@
 use crate::db::models::{TradeSet, TradeSetOperation};
 use crate::db::get_db_pool;
-use crate::services::trade_set_service::{TradeSetService, TradeSetPnl};
+use crate::services::trade_set_service::{BatchPnlResult, TradeSetService, TradeSetPnl};
 use crate::utils::error::Result;
 
 /// 获取所有完整交易
@@ -31,4 +31,11 @@ pub async fn get_open_trade_set_by_stock(stock_code: String) -> Result<Option<Tr
 pub async fn calculate_trade_set_pnl(id: i64) -> Result<TradeSetPnl> {
     let pool = get_db_pool()?;
     TradeSetService::calculate_real_time_pnl(pool, id).await
+}
+
+/// 批量计算多个交易集的实时盈亏（用于列表页，减少API调用次数）
+#[tauri::command]
+pub async fn batch_calculate_trade_set_pnl(ids: Vec<i64>) -> Result<Vec<BatchPnlResult>> {
+    let pool = get_db_pool()?;
+    TradeSetService::batch_calculate_pnl(pool, &ids).await
 }

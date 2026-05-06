@@ -27,6 +27,8 @@ export type UpdateFeeConfigDto = { commission_rate: number; stamp_tax_rate: numb
 
 
 
+
+
 /**
  * 价格K线数据
  */
@@ -36,7 +38,6 @@ export type PriceBar = { date: string; high: number; low: number; close: number 
  * 止损计算结果
  */
 export type StopLossResult = { date: string; current_low: number; prev_low: number; penetration_points: number; penetration_flag: number; sum_penetration_10d: number; count_penetration_10d: number; avg_penetration: number; raw_stop_loss: number; final_stop_loss: number }
-
 /**
  * 算法元数据（返回给前端）
  */

@@ -1,7 +1,7 @@
 //! 安全地带止损算法
 //! 来源：《走进我的交易室》- 亚历山大·埃尔德
 
-use crate::services::stop_loss::base::{StopLossAlgorithm, ParamDescription};
+use crate::services::stop_loss::base::StopLossAlgorithm;
 use crate::services::stop_loss_service::{PriceBar, StopLossParams, StopLossResult};
 use crate::utils::error::Result;
 
@@ -31,35 +31,6 @@ impl StopLossAlgorithm for SafetyZoneStopLoss {
             multiplier: 2.0,
             keep_days: 3,
         }
-    }
-
-    fn param_descriptions(&self) -> Vec<ParamDescription> {
-        vec![
-            ParamDescription {
-                key: "lookback_period",
-                name: "回溯期",
-                description: "统计下穿点数的历史天数",
-                min_value: 5.0,
-                max_value: 60.0,
-                default_value: 10.0,
-            },
-            ParamDescription {
-                key: "multiplier",
-                name: "倍数",
-                description: "止损距离放大倍数",
-                min_value: 0.5,
-                max_value: 5.0,
-                default_value: 2.0,
-            },
-            ParamDescription {
-                key: "keep_days",
-                name: "棘轮模式",
-                description: "是否启用只上移不下移：0=禁用（止损可随价格回落），>0=启用（像棘轮一样只上移）",
-                min_value: 0.0,
-                max_value: 1.0,
-                default_value: 1.0,
-            },
-        ]
     }
 
     fn calculate(&self, price_bars: &[PriceBar], params: &StopLossParams) -> Result<f64> {

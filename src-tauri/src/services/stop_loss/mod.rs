@@ -7,7 +7,7 @@
 pub mod base;
 pub mod algorithms;
 
-pub use base::{StopLossAlgorithm, ParamDescription};
+pub use base::StopLossAlgorithm;
 
 use std::collections::HashMap;
 use std::sync::Arc;

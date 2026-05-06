@@ -1,18 +1,7 @@
 //! 止损算法抽象基类定义
 
-use crate::services::stop_loss_service::{PriceBar, StopLossParams, StopLossResult, StopLossAnalysis};
+use crate::services::stop_loss_service::{PriceBar, StopLossParams, StopLossResult};
 use crate::utils::error::Result;
-
-/// 算法参数说明
-#[derive(Debug, Clone)]
-pub struct ParamDescription {
-    pub key: &'static str,
-    pub name: &'static str,
-    pub description: &'static str,
-    pub min_value: f64,
-    pub max_value: f64,
-    pub default_value: f64,
-}
 
 /// 止损算法抽象接口
 /// 所有新算法都需要实现这个 trait
@@ -33,9 +22,6 @@ pub trait StopLossAlgorithm: Send + Sync {
 
     /// 默认参数
     fn default_params(&self) -> StopLossParams;
-
-    /// 参数说明列表
-    fn param_descriptions(&self) -> Vec<ParamDescription>;
 
     /// 计算最新止损价（单点）
     ///
@@ -84,45 +70,5 @@ pub trait StopLossAlgorithm: Send + Sync {
             }
         }
         Ok(results)
-    }
-
-    /// 分析算法有效性
-    ///
-    /// # Returns
-    /// * `StopLossAnalysis` - 包含触发次数、假信号率等指标的分析结果
-    fn analyze(&self, price_bars: &[PriceBar], params: &StopLossParams) -> Result<StopLossAnalysis> {
-        let results = self.calculate_series(price_bars, params)?;
-
-        let mut stop_loss_hits = 0;
-        let mut false_signals = 0;
-        let lookback_period = params.lookback_period;
-
-        for i in lookback_period..results.len() {
-            let stop_loss = results[i].final_stop_loss;
-            let current_low = results[i].current_low;
-
-            if current_low < stop_loss && stop_loss > 0.0 {
-                stop_loss_hits += 1;
-
-                // 检查是否是假信号：被止损后3天内价格又回升到止损价上方
-                if i + 3 < results.len() {
-                    let future_high = price_bars[i+1..=i+3].iter().map(|p| p.high).fold(0.0, f64::max);
-                    if future_high > stop_loss {
-                        false_signals += 1;
-                    }
-                }
-            }
-        }
-
-        Ok(StopLossAnalysis {
-            total_periods: results.len(),
-            stop_loss_hits,
-            false_signals,
-            false_signal_rate: if stop_loss_hits > 0 {
-                false_signals as f64 / stop_loss_hits as f64
-            } else {
-                0.0
-            },
-        })
     }
 }

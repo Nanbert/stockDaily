@@ -1,4 +1,7 @@
-use crate::db::models::{CreateJournalDto, JournalQueryParams, TradeJournal, UpdateJournalDto};
+use crate::db::models::{
+    CreateJournalDto, JournalQueryParams, OperationForLink, TradeJournal, TradeSetForLink,
+    UpdateJournalDto,
+};
 use crate::db::get_db_pool;
 use crate::services::journal_service;
 use crate::utils::error::Result;
@@ -43,4 +46,20 @@ pub async fn get_journals_by_trade_set(id: i64) -> Result<Vec<TradeJournal>> {
 pub async fn get_all_journal_tags() -> Result<Vec<String>> {
     let pool = get_db_pool()?;
     journal_service::get_all_tags(pool).await
+}
+
+/// 获取可关联操作列表（用于创建日志时选择）
+#[tauri::command]
+pub async fn get_operations_for_journal_link(
+    trade_set_id: i64,
+) -> Result<Vec<OperationForLink>> {
+    let pool = get_db_pool()?;
+    journal_service::get_operations_for_journal_link(pool, trade_set_id).await
+}
+
+/// 获取所有可关联的完整交易列表（带操作）
+#[tauri::command]
+pub async fn get_trade_sets_for_journal_link() -> Result<Vec<TradeSetForLink>> {
+    let pool = get_db_pool()?;
+    journal_service::get_trade_sets_for_journal_link(pool).await
 }

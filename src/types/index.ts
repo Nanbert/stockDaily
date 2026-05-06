@@ -1,14 +1,5 @@
 // ========== 从后端自动生成的类型 ==========
 // 这些类型由 specta 在 Rust 编译时自动生成，保证前后端一致
-// 枚举类型: TradeType, TradeStatus, TradeCategory, SignalType, JournalType
-// DTO类型: CreateTradeDto, UpdateTradeDto, CreateSignalDto, CreateTradeSetDto,
-//          FeeConfig, UpdateFeeConfigDto, CreateJournalDto, UpdateJournalDto,
-//          JournalQueryParams
-// 实体类型: Trade, Position, TTradePair, TPairWithDetail, StockSignal, RiskAlert,
-//           BasicStats, EquityPoint, TradeSet, TradeSetOperation, TradeWithSet,
-//           SystemConfig, TradeJournal
-// 止损类型: StopLossParams, PriceBar, StopLossResult, StopLossHistory,
-//           AlgorithmInfo, PositionStopLossAdvice
 export * from './bindings'
 
 // ========== 通用类型 ==========
@@ -33,6 +24,11 @@ export interface TradeSetPnl {
   total_pnl: number          // 总盈亏 = 做T盈亏 + 浮动盈亏 - 持仓手续费
   total_investment: number   // 总投入
   yield_rate: number         // 收益率 (%)
+}
+
+// 批量盈亏计算结果（包含交易集ID，用于前端关联）
+export interface BatchPnlResult extends TradeSetPnl {
+  trade_set_id: number       // 交易集ID，用于前端关联
 }
 
 export interface MonthlyPnl {

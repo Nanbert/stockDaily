@@ -1,5 +1,14 @@
 import { callApi } from './client'
+import type {
+  TradeJournal as TradeJournalSnake,
+  CreateJournalDto as CreateJournalDtoSnake,
+  UpdateJournalDto as UpdateJournalDtoSnake,
+  JournalQueryParams as JournalQueryParamsSnake,
+  OperationForLink as OperationForLinkSnake,
+  TradeSetForLink as TradeSetForLinkSnake,
+} from '@/types'
 
+// 前端使用的 camelCase 类型
 export interface TradeJournal {
   id: number
   title: string
@@ -8,6 +17,7 @@ export interface TradeJournal {
   stockName?: string
   tradeId?: number
   tradeSetId?: number
+  operationId?: number
   journalType: string
   tags?: string
   emotionScore?: number
@@ -25,6 +35,7 @@ export interface CreateJournalDto {
   stockName?: string
   tradeId?: number
   tradeSetId?: number
+  operationId?: number
   journalType: string
   tags?: string
   emotionScore?: number
@@ -40,6 +51,7 @@ export interface UpdateJournalDto {
   stockName?: string
   tradeId?: number
   tradeSetId?: number
+  operationId?: number
   journalType?: string
   tags?: string
   emotionScore?: number
@@ -54,9 +66,29 @@ export interface JournalQueryParams {
   journalType?: string
   startDate?: string
   endDate?: string
-  tags?: string
   limit?: number
   offset?: number
+}
+
+export interface OperationForLink {
+  operationId: number
+  tradeId: number
+  tradeSetId: number
+  category: string
+  date: string
+  quantity: number
+  price: number
+  amount: number
+  description: string
+}
+
+export interface TradeSetForLink {
+  tradeSetId: number
+  stockCode: string
+  stockName: string
+  startDate: string
+  status: string
+  operations: OperationForLink[]
 }
 
 export const journalTypeOptions = [
@@ -72,17 +104,116 @@ export function getJournalTypeLabel(type: string): string {
   return found ? found.label : type
 }
 
+// 转换函数
+function snakeToCamel(obj: TradeJournalSnake): TradeJournal {
+  return {
+    id: obj.id,
+    title: obj.title,
+    content: obj.content,
+    stockCode: obj.stock_code ?? undefined,
+    stockName: obj.stock_name ?? undefined,
+    tradeId: obj.trade_id ?? undefined,
+    tradeSetId: obj.trade_set_id ?? undefined,
+    operationId: obj.operation_id ?? undefined,
+    journalType: obj.journal_type,
+    tags: obj.tags ?? undefined,
+    emotionScore: obj.emotion_score ?? undefined,
+    executionScore: obj.execution_score ?? undefined,
+    actionItems: obj.action_items ?? undefined,
+    journalDate: obj.journal_date,
+    createdAt: obj.created_at,
+    updatedAt: obj.updated_at,
+  }
+}
+
+function camelToSnakeCreate(dto: CreateJournalDto): CreateJournalDtoSnake {
+  return {
+    title: dto.title,
+    content: dto.content,
+    stock_code: dto.stockCode ?? null,
+    stock_name: dto.stockName ?? null,
+    trade_id: dto.tradeId ?? null,
+    trade_set_id: dto.tradeSetId ?? null,
+    operation_id: dto.operationId ?? null,
+    journal_type: dto.journalType as any,
+    tags: dto.tags ?? null,
+    emotion_score: dto.emotionScore ?? null,
+    execution_score: dto.executionScore ?? null,
+    action_items: dto.actionItems ?? null,
+    journal_date: dto.journalDate,
+  }
+}
+
+function camelToSnakeUpdate(dto: UpdateJournalDto): UpdateJournalDtoSnake {
+  return {
+    title: dto.title ?? null,
+    content: dto.content ?? null,
+    stock_code: dto.stockCode ?? null,
+    stock_name: dto.stockName ?? null,
+    trade_id: dto.tradeId ?? null,
+    trade_set_id: dto.tradeSetId ?? null,
+    operation_id: dto.operationId ?? null,
+    journal_type: dto.journalType as any,
+    tags: dto.tags ?? null,
+    emotion_score: dto.emotionScore ?? null,
+    execution_score: dto.executionScore ?? null,
+    action_items: dto.actionItems ?? null,
+    journal_date: dto.journalDate ?? null,
+  }
+}
+
+function camelToSnakeQuery(params: JournalQueryParams): JournalQueryParamsSnake {
+  return {
+    stock_code: params.stockCode ?? null,
+    trade_set_id: params.tradeSetId ?? null,
+    journal_type: params.journalType ?? null,
+    start_date: params.startDate ?? null,
+    end_date: params.endDate ?? null,
+    tags: params.tags ?? null,
+    limit: params.limit ?? null,
+    offset: params.offset ?? null,
+  }
+}
+
+function convertOperationForLink(op: OperationForLinkSnake): OperationForLink {
+  return {
+    operationId: op.operation_id,
+    tradeId: op.trade_id,
+    tradeSetId: op.trade_set_id,
+    category: op.category,
+    date: op.date,
+    quantity: op.quantity,
+    price: op.price,
+    amount: op.amount,
+    description: op.description,
+  }
+}
+
+function convertTradeSetForLink(ts: TradeSetForLinkSnake): TradeSetForLink {
+  return {
+    tradeSetId: ts.trade_set_id,
+    stockCode: ts.stock_code,
+    stockName: ts.stock_name,
+    startDate: ts.start_date,
+    status: ts.status,
+    operations: ts.operations.map(convertOperationForLink),
+  }
+}
+
 export const journalApi = {
   createJournal: async (dto: CreateJournalDto): Promise<TradeJournal> => {
-    return callApi('create_journal', { dto })
+    const result = await callApi<TradeJournalSnake>('create_journal', { dto: camelToSnakeCreate(dto) })
+    return snakeToCamel(result)
   },
 
   getJournalById: async (id: number): Promise<TradeJournal> => {
-    return callApi('get_journal_by_id', { id })
+    const result = await callApi<TradeJournalSnake>('get_journal_by_id', { id })
+    return snakeToCamel(result)
   },
 
   updateJournal: async (id: number, dto: UpdateJournalDto): Promise<TradeJournal> => {
-    return callApi('update_journal', { id, dto })
+    const result = await callApi<TradeJournalSnake>('update_journal', { id, dto: camelToSnakeUpdate(dto) })
+    return snakeToCamel(result)
   },
 
   deleteJournal: async (id: number): Promise<void> => {
@@ -90,14 +221,28 @@ export const journalApi = {
   },
 
   getJournals: async (params: JournalQueryParams = {}): Promise<TradeJournal[]> => {
-    return callApi('get_journals', { params })
+    const result = await callApi<TradeJournalSnake[]>('get_journals', { params: camelToSnakeQuery(params) })
+    return result.map(snakeToCamel)
   },
 
   getJournalsByTradeSet: async (id: number): Promise<TradeJournal[]> => {
-    return callApi('get_journals_by_trade_set', { id })
+    const result = await callApi<TradeJournalSnake[]>('get_journals_by_trade_set', { id })
+    return result.map(snakeToCamel)
   },
 
   getAllTags: async (): Promise<string[]> => {
     return callApi('get_all_journal_tags')
+  },
+
+  // 获取可关联操作列表
+  getOperationsForJournalLink: async (tradeSetId: number): Promise<OperationForLink[]> => {
+    const result = await callApi<OperationForLinkSnake[]>('get_operations_for_journal_link', { tradeSetId })
+    return result.map(convertOperationForLink)
+  },
+
+  // 获取所有可关联的完整交易列表（带操作）
+  getTradeSetsForJournalLink: async (): Promise<TradeSetForLink[]> => {
+    const result = await callApi<TradeSetForLinkSnake[]>('get_trade_sets_for_journal_link')
+    return result.map(convertTradeSetForLink)
   },
 }

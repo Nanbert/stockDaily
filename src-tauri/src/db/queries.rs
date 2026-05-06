@@ -1,15 +1,10 @@
 //! 数据库查询常量
 //! 把重复使用的 SQL 语句集中管理，便于维护
 
-// ========== trades 表 ==========
-pub const SQL_GET_TRADE_BY_ID: &str = "SELECT * FROM trades WHERE id = ?";
-pub const SQL_DELETE_TRADE_BY_ID: &str = "DELETE FROM trades WHERE id = ?";
-
 // ========== trade_sets 表 ==========
 pub const SQL_GET_TRADE_SET_BY_ID: &str = "SELECT * FROM trade_sets WHERE id = ?";
 pub const SQL_GET_OPEN_TRADE_SET_BY_STOCK: &str =
     "SELECT * FROM trade_sets WHERE stock_code = ? AND status = 'OPEN'";
-pub const SQL_GET_ALL_TRADE_SETS: &str = "SELECT * FROM trade_sets ORDER BY start_date DESC";
 
 // ========== trade_set_operations 表 ==========
 pub const SQL_GET_OPERATIONS_BY_SET_ID: &str =
@@ -58,10 +53,3 @@ pub const SQL_GET_T_PAIRS_BY_SET: &str = r#"
     WHERE p.trade_set_id = ?
     ORDER BY p.t_date ASC, p.id ASC
 "#;
-
-// ========== signals 表 ==========
-pub const SQL_GET_SIGNALS_BY_STOCK: &str =
-    "SELECT * FROM stock_signals WHERE stock_code = ? ORDER BY signal_date DESC LIMIT 50";
-
-// ========== 通用分页查询片段 ==========
-pub const SQL_PAGINATION_SUFFIX: &str = " ORDER BY id DESC LIMIT ? OFFSET ?";

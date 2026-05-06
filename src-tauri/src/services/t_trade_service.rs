@@ -1,6 +1,5 @@
+use crate::db::dao::{TTradePairDao, PositionDao};
 use crate::db::models::{TTradePair, TPairWithDetail, TradeType};
-use crate::db::queries;
-use crate::services::position_service;
 use crate::services::trade_set_service::TradeSetService;
 use crate::utils::error::{AppError, Result};
 use sqlx::SqlitePool;
@@ -10,18 +9,7 @@ pub async fn get_t_trade_pairs(
     pool: &SqlitePool,
     stock_code: Option<String>,
 ) -> Result<Vec<TTradePair>> {
-    let mut sql = "SELECT * FROM t_trade_pairs".to_string();
-    if stock_code.is_some() {
-        sql.push_str(" WHERE stock_code = ?");
-    }
-    sql.push_str(" ORDER BY t_date DESC");
-
-    let mut query = sqlx::query_as::<_, TTradePair>(&sql);
-    if let Some(sc) = &stock_code {
-        query = query.bind(sc);
-    }
-
-    let pairs = query.fetch_all(pool).await?;
+    let pairs = TTradePairDao::list_all(pool, stock_code.as_deref()).await?;
     Ok(pairs)
 }
 
@@ -29,11 +17,7 @@ pub async fn get_t_trade_pairs_by_set(
     pool: &SqlitePool,
     trade_set_id: i64,
 ) -> Result<Vec<TPairWithDetail>> {
-    let pairs = sqlx::query_as::<_, TPairWithDetail>(queries::SQL_GET_T_PAIRS_BY_SET)
-        .bind(trade_set_id)
-        .fetch_all(pool)
-        .await?;
-
+    let pairs = TTradePairDao::list_by_set_id_with_detail(pool, trade_set_id).await?;
     Ok(pairs)
 }
 
@@ -59,23 +43,11 @@ pub async fn create_t_pair(
 
     let mut tx = pool.begin().await?;
 
-    let buy: (f64, f64, String, Option<i64>) = sqlx::query_as(
-        "SELECT quantity, price, trade_date, trade_set_id FROM trades WHERE id = ? AND trade_type = ?"
-    )
-    .bind(buy_trade_id)
-    .bind(TradeType::Buy)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| AppError::NotFound("Buy trade not found".to_string()))?;
+    let buy = TTradePairDao::get_trade_quantity_price_tx(&mut tx, buy_trade_id, TradeType::Buy).await?
+        .ok_or_else(|| AppError::NotFound("Buy trade not found".to_string()))?;
 
-    let sell: (f64, f64, String, Option<i64>) = sqlx::query_as(
-        "SELECT quantity, price, trade_date, trade_set_id FROM trades WHERE id = ? AND trade_type = ?"
-    )
-    .bind(sell_trade_id)
-    .bind(TradeType::Sell)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| AppError::NotFound("Sell trade not found".to_string()))?;
+    let sell = TTradePairDao::get_trade_quantity_price_tx(&mut tx, sell_trade_id, TradeType::Sell).await?
+        .ok_or_else(|| AppError::NotFound("Sell trade not found".to_string()))?;
 
     let t_quantity = buy.0.min(sell.0);
     let buy_amount = t_quantity * buy.1;
@@ -91,38 +63,23 @@ pub async fn create_t_pair(
     let trade_set_id = buy.3.or(sell.3);
     let now = Local::now().to_rfc3339();
 
-    let id = sqlx::query(
-        r#"
-        INSERT INTO t_trade_pairs (
-            stock_code, t_date, buy_trade_id, sell_trade_id,
-            t_quantity, t_pnl, t_cost, notes, trade_set_id, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        "#
-    )
-    .bind(stock_code)
-    .bind(&t_date)
-    .bind(buy_trade_id)
-    .bind(sell_trade_id)
-    .bind(t_quantity)
-    .bind(t_pnl)
-    .bind(t_cost)
-    .bind(&notes)
-    .bind(trade_set_id)
-    .bind(&now)
-    .execute(&mut *tx)
-    .await?
-    .last_insert_rowid();
+    let id = TTradePairDao::create_with_notes_tx(
+        &mut tx,
+        stock_code,
+        &t_date,
+        buy_trade_id,
+        sell_trade_id,
+        t_quantity,
+        t_pnl,
+        t_cost,
+        notes.as_deref(),
+        trade_set_id,
+        &now,
+    ).await?;
 
-    sqlx::query(
-        "UPDATE trades SET is_t_trade = 1, t_pair_id = ? WHERE id IN (?, ?)"
-    )
-    .bind(id)
-    .bind(buy_trade_id)
-    .bind(sell_trade_id)
-    .execute(&mut *tx)
-    .await?;
+    TTradePairDao::mark_trade_as_t_tx(&mut tx, id, buy_trade_id, sell_trade_id).await?;
 
-    position_service::update_position_t_stats_tx(&mut tx, stock_code, t_pnl, t_pnl > 0.0).await?;
+    PositionDao::update_t_stats_tx(&mut tx, stock_code, t_pnl, t_pnl > 0.0).await?;
 
     if let Some(set_id) = trade_set_id {
         TradeSetService::update_set_stats_tx(&mut tx, set_id).await?;
@@ -141,28 +98,12 @@ pub async fn create_t_pair(
 pub async fn delete_t_pair(pool: &SqlitePool, pair_id: i64) -> Result<()> {
     let mut tx = pool.begin().await?;
 
-    let pair: Option<TTradePair> = sqlx::query_as(
-        "SELECT * FROM t_trade_pairs WHERE id = ?"
-    )
-    .bind(pair_id)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let pair = TTradePairDao::get_by_id_tx(&mut tx, pair_id).await?;
 
     if let Some(p) = pair {
-        sqlx::query(
-            "UPDATE trades SET is_t_trade = 0, t_pair_id = NULL WHERE id IN (?, ?)"
-        )
-        .bind(p.buy_trade_id)
-        .bind(p.sell_trade_id)
-        .execute(&mut *tx)
-        .await?;
-
-        sqlx::query("DELETE FROM t_trade_pairs WHERE id = ?")
-            .bind(pair_id)
-            .execute(&mut *tx)
-            .await?;
-
-        position_service::update_position_t_stats_tx(&mut tx, &p.stock_code, -p.t_pnl, false).await?;
+        TTradePairDao::unmark_trade_as_t_tx(&mut tx, p.buy_trade_id, p.sell_trade_id).await?;
+        TTradePairDao::delete_tx(&mut tx, pair_id).await?;
+        PositionDao::update_t_stats_tx(&mut tx, &p.stock_code, -p.t_pnl, false).await?;
 
         if let Some(set_id) = p.trade_set_id {
             TradeSetService::update_set_stats_tx(&mut tx, set_id).await?;

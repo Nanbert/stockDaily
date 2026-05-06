@@ -9,7 +9,7 @@
 //! 4. 只向有利方向移动不下移，天然具有追踪止损特性
 //! 5. 波动率上升时止损自动放宽，波动率下降时止损自动收紧
 
-use crate::services::stop_loss::base::{StopLossAlgorithm, ParamDescription};
+use crate::services::stop_loss::base::StopLossAlgorithm;
 use crate::services::stop_loss_service::{PriceBar, StopLossParams, StopLossResult};
 use crate::utils::error::Result;
 
@@ -75,35 +75,6 @@ impl StopLossAlgorithm for ChandelierStopLoss {
             multiplier: 3.0,
             keep_days: 0,
         }
-    }
-
-    fn param_descriptions(&self) -> Vec<ParamDescription> {
-        vec![
-            ParamDescription {
-                key: "lookback_period",
-                name: "回溯期",
-                description: "计算最高价和ATR的历史天数，书中推荐22天",
-                min_value: 10.0,
-                max_value: 60.0,
-                default_value: 22.0,
-            },
-            ParamDescription {
-                key: "multiplier",
-                name: "ATR倍数",
-                description: "止损距离 = ATR × 倍数，书中推荐3倍",
-                min_value: 1.0,
-                max_value: 5.0,
-                default_value: 3.0,
-            },
-            ParamDescription {
-                key: "keep_days",
-                name: "保持期",
-                description: "额外锁定利润天数（吊灯止损本身已只上移不下移）",
-                min_value: 0.0,
-                max_value: 10.0,
-                default_value: 0.0,
-            },
-        ]
     }
 
     fn calculate(&self, price_bars: &[PriceBar], params: &StopLossParams) -> Result<f64> {

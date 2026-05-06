@@ -1,9 +1,9 @@
-use crate::db::models::{CreateTradeSetDto, TradeSet, TradeSetOperation, TradeStatus, TradeType, TradeCategory, TradeWithSet};
-use crate::db::queries;
+use crate::db::dao::{TradeSetDao, TradeSetOperationDao};
+use crate::db::models::{CreateTradeSetDto, TradeSet, TradeSetOperation, TradeType, TradeCategory, TradeWithSet};
 use crate::utils::error::{AppError, Result};
 use chrono::Local;
 use serde::{Deserialize, Serialize};
-use sqlx::{SqlitePool, SqliteConnection, QueryBuilder, FromRow};
+use sqlx::{SqlitePool, SqliteConnection, FromRow};
 
 pub struct TradeSetService;
 
@@ -13,37 +13,8 @@ impl TradeSetService {
         tx: &mut SqliteConnection,
         dto: CreateTradeSetDto,
     ) -> Result<i64> {
-        let existing = sqlx::query_as::<_, (i64,)>(queries::SQL_GET_OPEN_TRADE_SET_BY_STOCK)
-            .bind(&dto.stock_code)
-            .bind(TradeStatus::Open)
-            .fetch_optional(&mut *tx)
-            .await?;
-
-        if let Some((id,)) = existing {
-            return Ok(id);
-        }
-
         let now = Local::now().to_rfc3339();
-        let id = sqlx::query(
-            r#"
-            INSERT INTO trade_sets (
-                stock_code, stock_name, start_date,
-                current_quantity, avg_cost, total_buy_quantity, total_sell_quantity,
-                total_buy_amount, total_sell_amount, total_commission, total_stamp_tax,
-                net_profit, profit_rate, total_t_pnl, t_count, t_success_count,
-                buy_count, sell_count, hold_days, created_at, updated_at
-            ) VALUES (?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ?, ?)
-            "#
-        )
-        .bind(&dto.stock_code)
-        .bind(&dto.stock_name)
-        .bind(&dto.start_date)
-        .bind(&now)
-        .bind(&now)
-        .execute(&mut *tx)
-        .await?
-        .last_insert_rowid();
-
+        let id = TradeSetDao::get_or_create_tx(tx, &dto, &now).await?;
         Ok(id)
     }
 
@@ -59,40 +30,20 @@ impl TradeSetService {
         pool: &SqlitePool,
         status: Option<&str>,
     ) -> Result<Vec<TradeSet>> {
-        let mut query = QueryBuilder::new("SELECT * FROM trade_sets WHERE 1=1");
-
-        if let Some(s) = status {
-            query.push(" AND status = ");
-            query.push_bind(s);
-        }
-
-        query.push(" ORDER BY start_date DESC");
-
-        let sets = query.build_query_as().fetch_all(pool).await?;
+        let sets = TradeSetDao::list(pool, status).await?;
         Ok(sets)
     }
 
     pub async fn get_set_by_id(pool: &SqlitePool, set_id: i64) -> Result<TradeSet> {
-        sqlx::query_as::<_, TradeSet>(queries::SQL_GET_TRADE_SET_BY_ID)
-            .bind(set_id)
-            .fetch_one(pool)
-            .await
-            .map_err(|e| match e {
-                sqlx::Error::RowNotFound => AppError::NotFound(format!("交易 {} 不存在", set_id)),
-                _ => AppError::Database(format!("查询失败: {}", e)),
-            })
+        let set = TradeSetDao::get_by_id(pool, set_id).await?;
+        Ok(set)
     }
 
     pub async fn get_open_set_by_stock(
         pool: &SqlitePool,
         stock_code: &str,
     ) -> Result<Option<TradeSet>> {
-        let set = sqlx::query_as::<_, TradeSet>(queries::SQL_GET_OPEN_TRADE_SET_BY_STOCK)
-            .bind(stock_code)
-            .bind(TradeStatus::Open)
-            .fetch_optional(pool)
-            .await?;
-
+        let set = TradeSetDao::get_open_by_stock(pool, stock_code).await?;
         Ok(set)
     }
 
@@ -100,11 +51,7 @@ impl TradeSetService {
         pool: &SqlitePool,
         set_id: i64,
     ) -> Result<Vec<TradeSetOperation>> {
-        let ops = sqlx::query_as::<_, TradeSetOperation>(queries::SQL_GET_OPERATIONS_BY_SET_ID)
-            .bind(set_id)
-            .fetch_all(pool)
-            .await?;
-
+        let ops = TradeSetOperationDao::list_by_set_id(pool, set_id).await?;
         Ok(ops)
     }
 
@@ -116,37 +63,7 @@ impl TradeSetService {
         display_qty: Option<f64>,
     ) -> Result<()> {
         let now = Local::now().to_rfc3339();
-        let qty = display_qty.unwrap_or(trade.quantity);
-        let amt = qty * trade.price;
-        let ratio = if trade.quantity > 0.0 { qty / trade.quantity } else { 1.0 };
-        let commission = trade.commission * ratio;
-        let stamp_tax = trade.stamp_tax * ratio;
-        let transfer_fee = trade.transfer_fee * ratio;
-
-        sqlx::query(
-            r#"
-            INSERT INTO trade_set_operations (
-                trade_set_id, original_trade_id, trade_type, trade_category,
-                trade_date, quantity, price, amount,
-                commission, stamp_tax, transfer_fee, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            "#
-        )
-        .bind(set_id)
-        .bind(trade.id)
-        .bind(&trade.trade_type)
-        .bind(category)
-        .bind(&trade.trade_date)
-        .bind(qty)
-        .bind(trade.price)
-        .bind(amt)
-        .bind(commission)
-        .bind(stamp_tax)
-        .bind(transfer_fee)
-        .bind(&now)
-        .execute(tx)
-        .await?;
-
+        TradeSetOperationDao::add_tx(tx, set_id, trade, category, display_qty, &now).await?;
         Ok(())
     }
 
@@ -381,6 +298,75 @@ impl TradeSetService {
             yield_rate,
         })
     }
+
+    /// 批量计算多个交易集的实时盈亏（用于列表页，减少API调用次数）
+    pub async fn batch_calculate_pnl(
+        pool: &SqlitePool,
+        set_ids: &[i64],
+    ) -> Result<Vec<BatchPnlResult>> {
+        if set_ids.is_empty() {
+            return Ok(vec![]);
+        }
+
+        // 使用 IN 查询一次性获取所有交易集
+        let placeholders: Vec<String> = set_ids.iter().map(|_| "?".to_string()).collect();
+        let sql = format!(
+            "SELECT * FROM trade_sets WHERE id IN ({})",
+            placeholders.join(",")
+        );
+
+        let mut query = sqlx::query_as::<_, TradeSet>(&sql);
+        for &id in set_ids {
+            query = query.bind(id);
+        }
+
+        let sets = query.fetch_all(pool).await?;
+
+        // 对每个交易集计算盈亏
+        let mut results = Vec::with_capacity(sets.len());
+        for set in sets {
+            // 1. 计算持仓手续费分摊
+            let hold_fee_ratio = if set.total_buy_quantity > 0.0 {
+                set.current_quantity / set.total_buy_quantity
+            } else {
+                0.0
+            };
+            let hold_fee_total =
+                set.total_commission * hold_fee_ratio + set.total_transfer_fee * hold_fee_ratio;
+
+            // 2. 计算浮动盈亏
+            let floating_pnl = if set.current_price.is_some() && set.current_quantity > 0.0 {
+                (set.current_price.unwrap() - set.avg_cost) * set.current_quantity
+            } else {
+                0.0
+            };
+
+            // 3. 计算总盈亏
+            let total_pnl = set.total_t_pnl + floating_pnl - hold_fee_total;
+
+            // 4. 计算总投入
+            let total_investment = set.avg_cost * set.current_quantity;
+
+            // 5. 计算收益率
+            let yield_rate = if total_investment > 0.0 {
+                (total_pnl / total_investment) * 100.0
+            } else {
+                0.0
+            };
+
+            results.push(BatchPnlResult {
+                trade_set_id: set.id,
+                hold_fee_ratio,
+                hold_fee_total,
+                floating_pnl,
+                total_pnl,
+                total_investment,
+                yield_rate,
+            });
+        }
+
+        Ok(results)
+    }
 }
 
 /// 交易集实时盈亏计算结果
@@ -392,4 +378,16 @@ pub struct TradeSetPnl {
     pub total_pnl: f64,           // 总盈亏 = 做T盈亏 + 浮动盈亏 - 持仓手续费
     pub total_investment: f64,    // 总投入
     pub yield_rate: f64,          // 收益率 (%)
+}
+
+/// 批量盈亏计算结果（包含交易集ID，用于前端关联）
+#[derive(Debug, Serialize, Deserialize)]
+pub struct BatchPnlResult {
+    pub trade_set_id: i64,        // 交易集ID，用于前端关联
+    pub hold_fee_ratio: f64,
+    pub hold_fee_total: f64,
+    pub floating_pnl: f64,
+    pub total_pnl: f64,
+    pub total_investment: f64,
+    pub yield_rate: f64,
 }

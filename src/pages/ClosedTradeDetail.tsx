@@ -98,8 +98,8 @@ export default function ClosedTradeDetail() {
     },
     {
       title: '数量',
-      dataIndex: 'quantity',
-      key: 'quantity',
+      dataIndex: 't_quantity',
+      key: 't_quantity',
       width: 100,
     },
     {

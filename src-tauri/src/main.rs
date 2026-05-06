@@ -63,15 +63,15 @@ async fn main() {
         ts += &typ::<CreateJournalDto>(&conf);
         ts += &typ::<UpdateJournalDto>(&conf);
         ts += &typ::<JournalQueryParams>(&conf);
+        ts += &typ::<OperationForLink>(&conf);
+        ts += &typ::<TradeSetForLink>(&conf);
 
         // Stop loss 类型
         use services::stop_loss_service::*;
-        use services::stop_loss_history::StopLossHistory;
         use commands::stop_loss::*;
         ts += &typ::<PriceBar>(&conf);
         ts += &typ::<StopLossParams>(&conf);
         ts += &typ::<StopLossResult>(&conf);
-        ts += &typ::<StopLossHistory>(&conf);
         ts += &typ::<AlgorithmInfo>(&conf);
         ts += &typ::<PositionStopLossAdvice>(&conf);
 
@@ -141,10 +141,8 @@ async fn main() {
             commands::trade_set::get_trade_set_by_id,
             commands::trade_set::get_open_trade_set_by_stock,
             commands::trade_set::calculate_trade_set_pnl,
-            commands::stock_price::get_stock_price,
+            commands::trade_set::batch_calculate_trade_set_pnl,
             commands::stock_price::refresh_all_stock_prices,
-            commands::stock_price::clear_stock_price_cache,
-            commands::stock_price::get_stock_price_cache_stats,
             commands::config::get_fee_config,
             commands::config::update_fee_config,
             commands::journal::create_journal,
@@ -154,11 +152,10 @@ async fn main() {
             commands::journal::get_journals,
             commands::journal::get_journals_by_trade_set,
             commands::journal::get_all_journal_tags,
+            commands::journal::get_operations_for_journal_link,
+            commands::journal::get_trade_sets_for_journal_link,
             commands::stop_loss::get_stop_loss_algorithms,
-            commands::stop_loss::get_stop_loss_history,
-            commands::stop_loss::get_latest_stop_loss,
             commands::stop_loss::calculate_stop_loss_series,
-            commands::stop_loss::refresh_all_stop_loss_data,
             commands::stop_loss::get_all_position_stop_loss,
         ])
         .run(tauri::generate_context!())

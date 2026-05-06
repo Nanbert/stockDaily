@@ -11,4 +11,3 @@ pub mod stock_data_service;
 pub mod price_cache_service;
 
 pub mod stop_loss;
-pub mod stop_loss_history;

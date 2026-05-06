@@ -8,11 +8,9 @@ use std::time::Duration;
 #[derive(Debug, Deserialize)]
 struct SinaKLineItem {
     day: String,
-    open: String,
     high: String,
     low: String,
     close: String,
-    volume: String,
 }
 
 /// 东方财富K线数据结构

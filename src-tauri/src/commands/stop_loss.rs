@@ -1,11 +1,9 @@
 //! 止损相关命令
 
 use crate::services::stop_loss::*;
-use crate::services::stop_loss_history::{self, StopLossHistory};
 use crate::services::stop_loss_service::StopLossParams;
 use crate::services::stock_data_service::get_historical_kline;
 use crate::utils::error::Result;
-use chrono::Local;
 use serde::Serialize;
 use specta::Type;
 
@@ -50,18 +48,6 @@ pub async fn get_stop_loss_algorithms() -> Result<Vec<AlgorithmInfo>> {
     Ok(result)
 }
 
-/// 获取单个算法的止损历史数据
-#[tauri::command]
-pub async fn get_stop_loss_history(stock_code: String, limit: Option<i32>) -> Result<Vec<StopLossHistory>> {
-    stop_loss_history::get_history_by_stock(&stock_code, limit.unwrap_or(60)).await
-}
-
-/// 获取最新止损价（所有算法）
-#[tauri::command]
-pub async fn get_latest_stop_loss(stock_code: String) -> Result<Vec<StopLossHistory>> {
-    stop_loss_history::get_latest_stop_loss(&stock_code).await
-}
-
 /// 计算单个算法的完整历史系列（用于图表展示）
 #[tauri::command]
 pub async fn calculate_stop_loss_series(
@@ -84,13 +70,7 @@ pub async fn calculate_stop_loss_series(
     algo.calculate_series(&prices, &params)
 }
 
-/// 批量刷新所有持仓股票的止损历史数据
-#[tauri::command]
-pub async fn refresh_all_stop_loss_data() -> Result<(usize, usize)> {
-    stop_loss_history::refresh_all_positions().await
-}
-
-/// 计算持仓止损建议（触发时自动保存到历史记录）
+/// 计算持仓止损建议
 #[tauri::command]
 pub async fn get_all_position_stop_loss(
     algorithm: Option<String>,
@@ -113,7 +93,6 @@ pub async fn get_all_position_stop_loss(
         keep_days: keep_days.unwrap_or_else(|| algo.default_params().keep_days),
     };
 
-    let today = Local::now().format("%Y-%m-%d").to_string();
     let mut advices = Vec::new();
 
     for position in positions {
@@ -128,25 +107,6 @@ pub async fn get_all_position_stop_loss(
                             0.0
                         };
                         let is_triggered = current_price <= stop_loss_price;
-
-                        // 如果触发了止损，自动保存到历史记录（同一天同一算法同一股票只存一次）
-                        if is_triggered {
-                            let params_json = serde_json::to_string(&params).unwrap_or_default();
-                            let _ = sqlx::query(
-                                "INSERT OR IGNORE INTO stop_loss_history
-                                 (stock_code, algorithm_id, calc_date, current_price, stop_loss_price, is_triggered, params)
-                                 VALUES (?, ?, ?, ?, ?, ?, ?)"
-                            )
-                            .bind(&position.stock_code)
-                            .bind(algo.id())
-                            .bind(&today)
-                            .bind(current_price)
-                            .bind(stop_loss_price)
-                            .bind(true)
-                            .bind(params_json)
-                            .execute(pool)
-                            .await;
-                        }
 
                         advices.push(PositionStopLossAdvice {
                             stock_code: position.stock_code,
