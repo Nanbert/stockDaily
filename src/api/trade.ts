@@ -1,9 +1,11 @@
-import { createApi } from './factory'
+import { callApi } from './client'
 import type { Trade, CreateTradeDto, UpdateTradeDto } from '../types'
 
-interface TradeApi {
+export const tradeApi = {
   /** 创建交易 */
-  createTrade: (dto: CreateTradeDto) => Promise<Trade>
+  createTrade: (dto: CreateTradeDto): Promise<Trade> =>
+    callApi('create_trade', { dto }),
+
   /** 获取交易列表 */
   getTrades: (params: {
     start_date?: string
@@ -11,24 +13,14 @@ interface TradeApi {
     stock_code?: string
     page: number
     pageSize: number
-  }) => Promise<[Trade[], number]>
-  /** 更新交易 */
-  updateTrade: (id: number, dto: UpdateTradeDto) => Promise<Trade>
-  /** 删除交易 */
-  deleteTrade: (id: number) => Promise<void>
-}
+  }): Promise<[Trade[], number]> =>
+    callApi('get_trades', params),
 
-export const tradeApi = createApi<TradeApi>({
-  createTrade: 'create_trade',
-  getTrades: 'get_trades',
-  updateTrade: {
-    command: 'update_trade',
-    mode: 'multi',
-    transform: (id: number, dto: UpdateTradeDto) => ({ id, dto }),
-  },
-  deleteTrade: {
-    command: 'delete_trade',
-    mode: 'multi',
-    transform: (id: number) => ({ id }),
-  },
-})
+  /** 更新交易 */
+  updateTrade: (id: number, dto: UpdateTradeDto): Promise<Trade> =>
+    callApi('update_trade', { id, dto }),
+
+  /** 删除交易 */
+  deleteTrade: (id: number): Promise<void> =>
+    callApi('delete_trade', { id }),
+}

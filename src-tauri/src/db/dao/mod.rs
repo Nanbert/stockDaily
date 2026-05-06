@@ -6,7 +6,6 @@
 //! - Command 层：API 接口层，调用 Service
 
 pub mod common;
-pub mod trade;
 pub mod trade_set;
 pub mod trade_set_operation;
 pub mod t_trade_pair;
@@ -16,7 +15,6 @@ pub mod stats;
 
 #[allow(unused)]
 pub use common::*;
-pub use trade::TradeDao;
 pub use trade_set::TradeSetDao;
 pub use trade_set_operation::TradeSetOperationDao;
 pub use t_trade_pair::TTradePairDao;

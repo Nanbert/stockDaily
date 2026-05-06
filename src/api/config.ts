@@ -1,14 +1,12 @@
-import { createApi } from './factory'
+import { callApi } from './client'
 import type { FeeConfig, UpdateFeeConfigDto } from '../types'
 
-interface ConfigApi {
+export const configApi = {
   /** 获取费率配置 */
-  getFeeConfig: () => Promise<FeeConfig>
-  /** 更新费率配置 */
-  updateFeeConfig: (dto: UpdateFeeConfigDto) => Promise<FeeConfig>
-}
+  getFeeConfig: (): Promise<FeeConfig> =>
+    callApi('get_fee_config'),
 
-export const configApi = createApi<ConfigApi>({
-  getFeeConfig: { command: 'get_fee_config', mode: 'none' },
-  updateFeeConfig: 'update_fee_config',
-})
+  /** 更新费率配置 */
+  updateFeeConfig: (dto: UpdateFeeConfigDto): Promise<FeeConfig> =>
+    callApi('update_fee_config', { dto }),
+}

@@ -1,12 +1,4 @@
 import { callApi } from './client'
-import type {
-  TradeJournal as TradeJournalSnake,
-  CreateJournalDto as CreateJournalDtoSnake,
-  UpdateJournalDto as UpdateJournalDtoSnake,
-  JournalQueryParams as JournalQueryParamsSnake,
-  OperationForLink as OperationForLinkSnake,
-  TradeSetForLink as TradeSetForLinkSnake,
-} from '@/types'
 
 // 前端使用的 camelCase 类型
 export interface TradeJournal {
@@ -68,6 +60,7 @@ export interface JournalQueryParams {
   endDate?: string
   limit?: number
   offset?: number
+  tags?: string
 }
 
 export interface OperationForLink {
@@ -102,6 +95,90 @@ export const journalTypeOptions = [
 export function getJournalTypeLabel(type: string): string {
   const found = journalTypeOptions.find(opt => opt.value === type)
   return found ? found.label : type
+}
+
+// 后端返回的 snake_case 类型
+interface TradeJournalSnake {
+  id: number
+  title: string
+  content: string
+  stock_code?: string | null
+  stock_name?: string | null
+  trade_id?: number | null
+  trade_set_id?: number | null
+  operation_id?: number | null
+  journal_type: string
+  tags?: string | null
+  emotion_score?: number | null
+  execution_score?: number | null
+  action_items?: string | null
+  journal_date: string
+  created_at: string
+  updated_at: string
+}
+
+interface CreateJournalDtoSnake {
+  title: string
+  content: string
+  stock_code?: string | null
+  stock_name?: string | null
+  trade_id?: number | null
+  trade_set_id?: number | null
+  operation_id?: number | null
+  journal_type: string
+  tags?: string | null
+  emotion_score?: number | null
+  execution_score?: number | null
+  action_items?: string | null
+  journal_date: string
+}
+
+interface UpdateJournalDtoSnake {
+  title?: string | null
+  content?: string | null
+  stock_code?: string | null
+  stock_name?: string | null
+  trade_id?: number | null
+  trade_set_id?: number | null
+  operation_id?: number | null
+  journal_type?: string | null
+  tags?: string | null
+  emotion_score?: number | null
+  execution_score?: number | null
+  action_items?: string | null
+  journal_date?: string | null
+}
+
+interface JournalQueryParamsSnake {
+  stock_code?: string | null
+  trade_set_id?: number | null
+  journal_type?: string | null
+  start_date?: string | null
+  end_date?: string | null
+  limit?: number | null
+  offset?: number | null
+  tags?: string | null
+}
+
+interface OperationForLinkSnake {
+  operation_id: number
+  trade_id: number
+  trade_set_id: number
+  category: string
+  date: string
+  quantity: number
+  price: number
+  amount: number
+  description: string
+}
+
+interface TradeSetForLinkSnake {
+  trade_set_id: number
+  stock_code: string
+  stock_name: string
+  start_date: string
+  status: string
+  operations: OperationForLinkSnake[]
 }
 
 // 转换函数
@@ -169,9 +246,9 @@ function camelToSnakeQuery(params: JournalQueryParams): JournalQueryParamsSnake 
     journal_type: params.journalType ?? null,
     start_date: params.startDate ?? null,
     end_date: params.endDate ?? null,
-    tags: params.tags ?? null,
     limit: params.limit ?? null,
     offset: params.offset ?? null,
+    tags: params.tags ?? null,
   }
 }
 

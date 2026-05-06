@@ -67,17 +67,4 @@ impl TradeSetOperationDao {
 
         Ok(())
     }
-
-    /// 删除交易集的所有操作记录（使用事务）
-    pub async fn delete_by_set_id_tx(
-        tx: &mut SqliteConnection,
-        set_id: i64,
-    ) -> DaoResult<()> {
-        sqlx::query("DELETE FROM trade_set_operations WHERE trade_set_id = ?")
-            .bind(set_id)
-            .execute(&mut *tx)
-            .await?;
-
-        Ok(())
-    }
 }

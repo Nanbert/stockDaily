@@ -1,10 +1,10 @@
-use crate::db::dao::{TradeDao, TradeSetDao, TradeSetOperationDao, TTradePairDao};
+use crate::bind_opt;
 use crate::db::models::{CreateTradeDto, CreateTradeSetDto, FeeConfig, Trade, TradeType, TradeCategory, TradeStatus, UpdateTradeDto};
 use crate::services::config_service::get_fee_config_tx;
 use crate::services::trade_set_service::TradeSetService;
 use crate::utils::error::{AppError, Result};
 use chrono::Local;
-use sqlx::{SqlitePool, SqliteConnection};
+use sqlx::{QueryBuilder, SqlitePool, SqliteConnection};
 
 fn calculate_fees_with_config(
     trade_type: TradeType,
@@ -53,17 +53,42 @@ pub async fn create_trade(pool: &SqlitePool, dto: CreateTradeDto) -> Result<Trad
         },
     ).await?;
 
-    let id = TradeDao::create_tx(
-        &mut tx,
-        &dto,
-        amount,
-        commission,
-        stamp_tax,
-        transfer_fee,
-        net_amount,
-        set_id,
-        &now,
-    ).await?;
+    // 创建交易
+    let id = sqlx::query(
+        r#"
+        INSERT INTO trades (
+            stock_code, stock_name, trade_type, trade_date, quantity, price,
+            amount, commission, stamp_tax, transfer_fee, net_amount,
+            realized_pnl, is_t_trade, t_pair_id, notes, trade_set_id,
+            trade_category, paired_quantity, unpaired_quantity,
+            created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "#
+    )
+    .bind(&dto.stock_code)
+    .bind(&dto.stock_name)
+    .bind(&dto.trade_type)
+    .bind(&dto.trade_date)
+    .bind(dto.quantity)
+    .bind(dto.price)
+    .bind(amount)
+    .bind(commission)
+    .bind(stamp_tax)
+    .bind(transfer_fee)
+    .bind(net_amount)
+    .bind(0.0)
+    .bind(false)
+    .bind(None::<i64>)
+    .bind(&dto.notes)
+    .bind(set_id)
+    .bind(TradeCategory::Add)
+    .bind(0.0)
+    .bind(dto.quantity)
+    .bind(&now)
+    .bind(&now)
+    .execute(&mut *tx)
+    .await?
+    .last_insert_rowid();
 
     recalculate_set_tx(&mut tx, set_id).await?;
 
@@ -73,7 +98,11 @@ pub async fn create_trade(pool: &SqlitePool, dto: CreateTradeDto) -> Result<Trad
 }
 
 pub async fn get_trade_by_id(pool: &SqlitePool, id: i64) -> Result<Trade> {
-    let trade = TradeDao::get_by_id(pool, id).await?;
+    let trade = sqlx::query_as::<_, Trade>("SELECT * FROM trades WHERE id = ?")
+        .bind(id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Trade {} not found", id)))?;
     Ok(trade)
 }
 
@@ -85,15 +114,34 @@ pub async fn get_trades(
     page: i64,
     page_size: i64,
 ) -> Result<(Vec<Trade>, i64)> {
-    let result = TradeDao::list(
-        pool,
-        start_date.as_deref(),
-        end_date.as_deref(),
-        stock_code.as_deref(),
-        page,
-        page_size,
-    ).await?;
-    Ok(result)
+    // 构建查询
+    let mut query = QueryBuilder::new("SELECT * FROM trades WHERE 1=1");
+    bind_opt!(query, {
+        start_date.as_deref() => " AND trade_date >= ",
+        end_date.as_deref() => " AND trade_date <= ",
+        stock_code.as_deref() => " AND stock_code = ",
+    });
+    query.push(" ORDER BY trade_date DESC, id DESC");
+
+    let offset = (page - 1) * page_size;
+    query.push(" LIMIT ");
+    query.push_bind(page_size);
+    query.push(" OFFSET ");
+    query.push_bind(offset);
+
+    let trades: Vec<Trade> = query.build_query_as().fetch_all(pool).await?;
+
+    // 获取总数
+    let mut count_query = QueryBuilder::new("SELECT COUNT(*) as count FROM trades WHERE 1=1");
+    bind_opt!(count_query, {
+        start_date.as_deref() => " AND trade_date >= ",
+        end_date.as_deref() => " AND trade_date <= ",
+        stock_code.as_deref() => " AND stock_code = ",
+    });
+
+    let total: (i64,) = count_query.build_query_as().fetch_one(pool).await?;
+
+    Ok((trades, total.0))
 }
 
 pub async fn update_trade(pool: &SqlitePool, id: i64, dto: UpdateTradeDto) -> Result<Trade> {
@@ -161,15 +209,45 @@ pub async fn update_trade(pool: &SqlitePool, id: i64, dto: UpdateTradeDto) -> Re
 pub async fn delete_trade(pool: &SqlitePool, id: i64) -> Result<()> {
     let mut tx = pool.begin().await?;
 
-    let set_id = TradeDao::delete_tx(&mut tx, id).await?;
+    // 获取关联的 trade_set_id
+    let set_id: Option<(i64,)> = sqlx::query_as(
+        "SELECT trade_set_id FROM trades WHERE id = ?"
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
 
-    if let Some(set_id) = set_id {
-        let count = TradeDao::count_by_set_id_tx(&mut tx, set_id).await?;
+    // 删除交易
+    sqlx::query("DELETE FROM trades WHERE id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
 
-        if count > 0 {
+    if let Some((set_id,)) = set_id {
+        // 统计该交易集剩余交易数
+        let count: (i64,) = sqlx::query_as(
+            "SELECT COUNT(*) FROM trades WHERE trade_set_id = ?"
+        )
+        .bind(set_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+        if count.0 > 0 {
             recalculate_set_tx(&mut tx, set_id).await?;
         } else {
-            TradeSetDao::delete_with_operations_tx(&mut tx, set_id).await?;
+            // 删除空的交易集及其关联记录
+            sqlx::query("DELETE FROM t_trade_pairs WHERE trade_set_id = ?")
+                .bind(set_id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("DELETE FROM trade_set_operations WHERE trade_set_id = ?")
+                .bind(set_id)
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query("DELETE FROM trade_sets WHERE id = ?")
+                .bind(set_id)
+                .execute(&mut *tx)
+                .await?;
         }
     }
 
@@ -180,13 +258,24 @@ pub async fn delete_trade(pool: &SqlitePool, id: i64) -> Result<()> {
 
 pub async fn recalculate_set_tx(tx: &mut SqliteConnection, set_id: i64) -> Result<()> {
     // 重置交易状态
-    TradeDao::reset_set_status_tx(tx, set_id).await?;
+    sqlx::query(
+        "UPDATE trades SET trade_category = NULL, paired_quantity = 0, unpaired_quantity = quantity WHERE trade_set_id = ?"
+    )
+    .bind(set_id)
+    .execute(&mut *tx)
+    .await?;
 
     // 删除相关的做T配对
-    TTradePairDao::delete_by_set_id_tx(tx, set_id).await?;
+    sqlx::query("DELETE FROM t_trade_pairs WHERE trade_set_id = ?")
+        .bind(set_id)
+        .execute(&mut *tx)
+        .await?;
 
     // 删除相关的操作记录
-    TradeSetOperationDao::delete_by_set_id_tx(tx, set_id).await?;
+    sqlx::query("DELETE FROM trade_set_operations WHERE trade_set_id = ?")
+        .bind(set_id)
+        .execute(&mut *tx)
+        .await?;
 
     let mut trades = sqlx::query_as::<_, super::super::db::models::TradeWithSet>(
         "SELECT * FROM trades WHERE trade_set_id = ? ORDER BY trade_date ASC, id ASC"

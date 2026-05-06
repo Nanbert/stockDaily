@@ -1,6 +1,233 @@
 // ========== 从后端自动生成的类型 ==========
 // 这些类型由 specta 在 Rust 编译时自动生成，保证前后端一致
-export * from './bindings'
+import * as bindings from './bindings'
+
+// 重新导出 bindings 中的类型
+export type TradeType = bindings.TradeType
+export type TradeStatus = bindings.TradeStatus
+export type TradeCategory = bindings.TradeCategory
+export type SignalType = bindings.SignalType
+export type JournalType = bindings.JournalType
+export type CreateTradeDto = bindings.CreateTradeDto
+export type UpdateTradeDto = bindings.UpdateTradeDto
+export type EquityPoint = bindings.EquityPoint
+export type CreateTradeSetDto = bindings.CreateTradeSetDto
+export type FeeConfig = bindings.FeeConfig
+export type UpdateFeeConfigDto = bindings.UpdateFeeConfigDto
+export type PriceBar = bindings.PriceBar
+export type StopLossResult = bindings.StopLossResult
+export type StopLossParams = bindings.StopLossParams
+export type AlgorithmInfo = bindings.AlgorithmInfo
+export type PositionStopLossAdvice = bindings.PositionStopLossAdvice
+
+// 补充 bindings 中缺失的模型类型
+export interface Trade {
+  id: number
+  stock_code: string
+  stock_name: string
+  trade_type: TradeType
+  trade_date: string
+  quantity: number
+  price: number
+  commission: number
+  stamp_tax: number
+  transfer_fee: number
+  notes?: string
+  created_at: string
+}
+
+export interface Position {
+  id: number
+  stock_code: string
+  stock_name: string
+  quantity: number
+  avg_cost: number
+  current_price?: number
+  total_investment: number
+  total_realized_pnl: number
+  total_t_pnl: number
+  t_count: number
+  t_success_count: number
+  first_buy_date: string
+  last_trade_date: string
+  created_at: string
+  updated_at: string
+}
+
+export interface TTradePair {
+  id: number
+  stock_code: string
+  t_date: string
+  buy_trade_id: number
+  sell_trade_id: number
+  t_quantity: number
+  t_pnl: number
+  t_cost: number
+  created_at: string
+}
+
+export interface TPairWithDetail extends TTradePair {
+  buy_date: string
+  buy_price: number
+  buy_commission: number
+  buy_transfer_fee: number
+  sell_date: string
+  sell_price: number
+  sell_commission: number
+  sell_stamp_tax: number
+  sell_transfer_fee: number
+}
+
+export interface StockSignal {
+  id: number
+  stock_code: string
+  signal_date: string
+  signal_category: string
+  signal_type: SignalType
+  signal_name: string
+  importance: number
+  old_value?: number
+  new_value?: number
+  notes?: string
+  created_at: string
+}
+
+export interface RiskAlert {
+  id: number
+  stock_code: string
+  alert_date: string
+  risk_score: number
+  risk_level: string
+  signal_ids?: string
+  is_acknowledged: boolean
+  created_at: string
+}
+
+export interface BasicStats {
+  total_trades: number
+  total_t_trades: number
+  total_investment: number
+  total_realized_pnl: number
+  total_unrealized_pnl: number
+  total_pnl: number
+  win_rate: number
+  average_hold_days: number
+  current_positions: number
+}
+
+export interface TradeSet {
+  id: number
+  stock_code: string
+  stock_name: string
+  status: TradeStatus
+  start_date: string
+  end_date?: string
+  current_quantity: number
+  avg_cost: number
+  total_buy_amount: number
+  total_sell_amount: number
+  net_profit: number
+  total_t_pnl: number
+  t_count: number
+  t_success_count: number
+  current_price?: number
+  created_at: string
+  updated_at: string
+}
+
+export interface TradeSetOperation {
+  id: number
+  trade_set_id: number
+  trade_id: number
+  category: TradeCategory
+  trade_date: string
+  quantity: number
+  price: number
+  amount: number
+  created_at: string
+}
+
+export interface TradeJournal {
+  id: number
+  title: string
+  content: string
+  stock_code?: string
+  stock_name?: string
+  trade_id?: number
+  trade_set_id?: number
+  operation_id?: number
+  journal_type: string
+  tags?: string
+  emotion_score?: number
+  execution_score?: number
+  action_items?: string
+  journal_date: string
+  created_at: string
+  updated_at: string
+}
+
+export interface CreateJournalDto {
+  title: string
+  content: string
+  stock_code?: string | null
+  stock_name?: string | null
+  trade_id?: number | null
+  trade_set_id?: number | null
+  operation_id?: number | null
+  journal_type: string
+  tags?: string | null
+  emotion_score?: number | null
+  execution_score?: number | null
+  action_items?: string | null
+  journal_date: string
+}
+
+export interface UpdateJournalDto {
+  title?: string | null
+  content?: string | null
+  stock_code?: string | null
+  stock_name?: string | null
+  trade_id?: number | null
+  trade_set_id?: number | null
+  operation_id?: number | null
+  journal_type?: string | null
+  tags?: string | null
+  emotion_score?: number | null
+  execution_score?: number | null
+  action_items?: string | null
+  journal_date?: string | null
+}
+
+export interface JournalQueryParams {
+  stock_code?: string | null
+  trade_set_id?: number | null
+  journal_type?: string | null
+  start_date?: string | null
+  end_date?: string | null
+  limit?: number | null
+  offset?: number | null
+}
+
+export interface OperationForLink {
+  operation_id: number
+  trade_id: number
+  trade_set_id: number
+  category: string
+  date: string
+  quantity: number
+  price: number
+  amount: number
+  description: string
+}
+
+export interface TradeSetForLink {
+  trade_set_id: number
+  stock_code: string
+  stock_name: string
+  start_date: string
+  status: string
+  operations: OperationForLink[]
+}
 
 // ========== 通用类型 ==========
 
