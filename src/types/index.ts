@@ -2,6 +2,10 @@
 // 这些类型由 specta 在 Rust 编译时自动生成，保证前后端一致
 import * as bindings from './bindings'
 
+// 从 bindings.ts 重新导出
+export type StopLossParams = bindings.StopLossParams
+export type AlgorithmInfo = bindings.AlgorithmInfo
+
 // 重新导出 bindings 中的类型
 export type TradeType = bindings.TradeType
 export type TradeStatus = bindings.TradeStatus
@@ -16,9 +20,10 @@ export type FeeConfig = bindings.FeeConfig
 export type UpdateFeeConfigDto = bindings.UpdateFeeConfigDto
 export type PriceBar = bindings.PriceBar
 export type StopLossResult = bindings.StopLossResult
-export type StopLossParams = bindings.StopLossParams
-export type AlgorithmInfo = bindings.AlgorithmInfo
 export type PositionStopLossAdvice = bindings.PositionStopLossAdvice
+export type SignalCount = bindings.SignalCount
+export type IndicatorStatistics = bindings.IndicatorStatistics
+export type IndicatorSignal = bindings.IndicatorSignal
 
 // 补充 bindings 中缺失的模型类型
 export interface Trade {
@@ -42,7 +47,7 @@ export interface Position {
   stock_name: string
   quantity: number
   avg_cost: number
-  current_price?: number
+  current_price: number | null
   total_investment: number
   total_realized_pnl: number
   total_t_pnl: number
@@ -78,41 +83,42 @@ export interface TPairWithDetail extends TTradePair {
   sell_transfer_fee: number
 }
 
-export interface StockSignal {
-  id: number
-  stock_code: string
-  signal_date: string
-  signal_category: string
-  signal_type: SignalType
-  signal_name: string
-  importance: number
-  old_value?: number
-  new_value?: number
-  notes?: string
-  created_at: string
-}
-
-export interface RiskAlert {
-  id: number
-  stock_code: string
-  alert_date: string
-  risk_score: number
-  risk_level: string
-  signal_ids?: string
-  is_acknowledged: boolean
-  created_at: string
-}
-
 export interface BasicStats {
   total_trades: number
-  total_t_trades: number
-  total_investment: number
-  total_realized_pnl: number
-  total_unrealized_pnl: number
-  total_pnl: number
+  win_trades: number
+  lose_trades: number
   win_rate: number
-  average_hold_days: number
-  current_positions: number
+  total_pnl: number
+  avg_pnl: number
+  max_profit: number
+  max_loss: number
+}
+
+// ========== 技术指标相关类型 ==========
+// SignalCount, IndicatorStatistics, IndicatorSignal 从 bindings.ts 自动导入
+
+export interface IndicatorHistoryPoint {
+  date: string
+  rsi?: number | null
+  macd_dif?: number | null
+  macd_dea?: number | null
+  macd_hist?: number | null
+  kdj_k?: number | null
+  kdj_d?: number | null
+  kdj_j?: number | null
+}
+
+export interface TradeSetIndicatorSignal {
+  id: number
+  trade_set_id: number
+  algorithm_id: string
+  signal_date: string
+  signal_type: SignalType
+  signal_name: string
+  signal_tag: string
+  indicator_value?: string
+  description?: string
+  created_at: string
 }
 
 export interface TradeSet {
@@ -124,26 +130,41 @@ export interface TradeSet {
   end_date?: string
   current_quantity: number
   avg_cost: number
+  total_buy_quantity: number
+  total_sell_quantity: number
   total_buy_amount: number
   total_sell_amount: number
+  total_commission: number
+  total_stamp_tax: number
+  total_transfer_fee: number
   net_profit: number
+  profit_rate: number
   total_t_pnl: number
   t_count: number
   t_success_count: number
-  current_price?: number
+  buy_count: number
+  sell_count: number
+  hold_days: number
+  current_price?: number | null
+  indicator_stats?: IndicatorStatistics[]
   created_at: string
   updated_at: string
+  closed_at?: string
 }
 
 export interface TradeSetOperation {
   id: number
   trade_set_id: number
-  trade_id: number
-  category: TradeCategory
+  original_trade_id: number
+  trade_type: TradeType
+  trade_category: TradeCategory
   trade_date: string
   quantity: number
   price: number
   amount: number
+  commission: number
+  stamp_tax: number
+  transfer_fee: number
   created_at: string
 }
 

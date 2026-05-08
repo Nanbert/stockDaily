@@ -1,9 +1,10 @@
-import { Card, Row, Col, Statistic, Table, Tag, Spin } from 'antd'
+import { Card, Row, Col, Statistic, Table, Spin, Calendar, Tooltip } from 'antd'
 import ReactECharts from 'echarts-for-react'
 import { useState, useEffect } from 'react'
 import { tTradeApi, positionApi } from '@/api'
 import PageHeader from '@/components/PageHeader'
 import type { TTradePair, Position } from '@/types'
+import dayjs from 'dayjs'
 
 export default function TAnalysis() {
   const [tPairs, setTPairs] = useState<TTradePair[]>([])
@@ -80,39 +81,44 @@ export default function TAnalysis() {
     ],
   }
 
-  const columns = [
-    {
-      title: '股票代码',
-      dataIndex: 'stock_code',
-      key: 'stock_code',
-    },
-    {
-      title: '做T日期',
-      dataIndex: 't_date',
-      key: 't_date',
-    },
-    {
-      title: '做T数量',
-      dataIndex: 't_quantity',
-      key: 't_quantity',
-    },
-    {
-      title: '做T盈亏',
-      dataIndex: 't_pnl',
-      key: 't_pnl',
-      render: (v: number) => (
-        <span style={{ color: v >= 0 ? 'green' : 'red' }}>
-          {v >= 0 ? '+' : ''}{v.toFixed(2)}
-        </span>
-      ),
-    },
-    {
-      title: '成本降低',
-      dataIndex: 't_cost',
-      key: 't_cost',
-      render: (v: number) => <Tag color="green">{(v * 100).toFixed(2)}%</Tag>,
-    },
-  ]
+  const dateCellRender = (value: any) => {
+    const dateStr = value.format('YYYY-MM-DD')
+    const pnl = tByDate[dateStr]
+    const dayPairs = tPairs.filter(p => p.t_date === dateStr)
+
+    if (pnl === undefined) {
+      return null
+    }
+
+    return (
+      <Tooltip
+        title={
+          <div>
+            <div style={{ marginBottom: 8, fontWeight: 'bold' }}>{dateStr}</div>
+            {dayPairs.map(p => (
+              <div key={p.id} style={{ marginBottom: 4 }}>
+                {p.stock_code}: {p.t_pnl >= 0 ? '+' : ''}{p.t_pnl.toFixed(2)}
+              </div>
+            ))}
+          </div>
+        }
+      >
+        <div
+          style={{
+            textAlign: 'right',
+            padding: '4px 8px',
+            borderRadius: 4,
+            backgroundColor: pnl >= 0 ? 'rgba(82, 196, 26, 0.15)' : 'rgba(245, 34, 45, 0.15)',
+            color: pnl >= 0 ? '#52c41a' : '#f5222d',
+            fontWeight: 'bold',
+            fontSize: 12,
+          }}
+        >
+          {pnl >= 0 ? '+' : ''}{pnl.toFixed(0)}
+        </div>
+      </Tooltip>
+    )
+  }
 
   if (loading) {
     return (
@@ -204,8 +210,14 @@ export default function TAnalysis() {
           </Card>
         </Col>
       </Row>
-      <Card title="做T记录">
-        <Table columns={columns} dataSource={tPairs} rowKey="id" pagination={{ pageSize: 20 }} />
+      <Card title="做T收益日历">
+        <Calendar
+          cellRender={dateCellRender}
+          validRange={[
+            dayjs(sortedDates[0] || new Date()),
+            dayjs(sortedDates[sortedDates.length - 1] || new Date()),
+          ]}
+        />
       </Card>
     </div>
   )

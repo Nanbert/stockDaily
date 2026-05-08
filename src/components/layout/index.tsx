@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Layout, Menu, theme, Button, message } from 'antd'
+import { Layout, Menu, theme, Button, message, Badge } from 'antd'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
   DashboardOutlined,
@@ -13,7 +13,7 @@ import {
   SafetyOutlined,
   ReloadOutlined,
 } from '@ant-design/icons'
-import { stockPriceApi, positionApi } from '@/api'
+import { stockPriceApi, positionApi, tradeSetApi } from '@/api'
 import dayjs from 'dayjs'
 
 const { Sider, Content } = Layout
@@ -21,59 +21,6 @@ const { Sider, Content } = Layout
 interface Props {
   children: React.ReactNode
 }
-
-const menuItems = [
-  {
-    key: '/',
-    icon: <DashboardOutlined />,
-    label: '仪表盘',
-  },
-  {
-    key: '/trades',
-    icon: <TransactionOutlined />,
-    label: '交易记录',
-  },
-  {
-    key: '/positions',
-    icon: <SafetyOutlined />,
-    label: '止损监控',
-  },
-  {
-    key: '/closed-trades',
-    icon: <CheckCircleOutlined />,
-    label: '完整交易',
-  },
-  {
-    key: '/statistics',
-    icon: <BarChartOutlined />,
-    label: '统计分析',
-  },
-  {
-    key: '/t-analysis',
-    icon: <LineChartOutlined />,
-    label: '做T分析',
-  },
-  {
-    key: '/signals',
-    icon: <ThunderboltOutlined />,
-    label: '信号与风险',
-  },
-  {
-    key: '/journal',
-    icon: <FileTextOutlined />,
-    label: '交易日志',
-  },
-  {
-    key: '/stop-loss-lab',
-    icon: <BarChartOutlined />,
-    label: '算法实验室',
-  },
-  {
-    key: '/settings',
-    icon: <SettingOutlined />,
-    label: '设置',
-  },
-]
 
 interface PositionInfo {
   stock_code: string
@@ -87,6 +34,7 @@ export default function AppLayout({ children }: Props) {
   const [refreshing, setRefreshing] = useState(false)
   const [positions, setPositions] = useState<PositionInfo[]>([])
   const [currentTime, setCurrentTime] = useState(dayjs())
+  const [pendingCount, setPendingCount] = useState(0)
   const navigate = useNavigate()
   const location = useLocation()
   const {
@@ -117,6 +65,57 @@ export default function AppLayout({ children }: Props) {
     loadPositions()
   }, [])
 
+  // 判断是否在交易时间内（9:30 - 15:00）
+  const isTradingHours = () => {
+    const now = dayjs()
+    const hour = now.hour()
+    const minute = now.minute()
+    const timeInMinutes = hour * 60 + minute
+    // 9:30 - 11:30 和 13:00 - 15:00
+    const isMorning = timeInMinutes >= 9 * 60 + 30 && timeInMinutes <= 11 * 60 + 30
+    const isAfternoon = timeInMinutes >= 13 * 60 && timeInMinutes <= 15 * 60
+    return isMorning || isAfternoon
+  }
+
+  // 加载今日未研判数量（4个盘口分析算法）
+  const loadPendingCount = async () => {
+    // 非交易时间不刷新，避免不必要的请求
+    if (!isTradingHours()) return
+
+    try {
+      const status = await tradeSetApi.getMarketAnalysisPendingStatus(dayjs().format('YYYY-MM-DD'))
+      // 计算未确认的信号总数
+      const unconfirmedCount = status.filter(s => !s.isConfirmed).length
+      setPendingCount(unconfirmedCount)
+    } catch (e) {
+      console.error('加载未研判数量失败:', e)
+    }
+  }
+
+  // 优化轮询策略：
+  // 1. 只在交易时间内（9:30 - 15:00）进行轮询
+  // 2. 页面获得焦点时刷新数据（用户回来后立即获取最新状态）
+  // 3. 延长轮询间隔，减少服务器压力
+  useEffect(() => {
+    loadPendingCount()
+
+    // 每10分钟刷新一次（仅在交易时间内实际执行）
+    const timer = setInterval(loadPendingCount, 600000)
+
+    // 页面获得焦点时刷新
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        loadPendingCount()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [])
+
   const handleRefreshPrices = async () => {
     if (refreshing) return
     setRefreshing(true)
@@ -130,6 +129,64 @@ export default function AppLayout({ children }: Props) {
       setRefreshing(false)
     }
   }
+
+  // 动态菜单项
+  const menuItems = [
+    {
+      key: '/',
+      icon: <DashboardOutlined />,
+      label: '仪表盘',
+    },
+    {
+      key: '/trades',
+      icon: <TransactionOutlined />,
+      label: '交易记录',
+    },
+    {
+      key: '/positions',
+      icon: <SafetyOutlined />,
+      label: '止损监控',
+    },
+    {
+      key: '/closed-trades',
+      icon: <CheckCircleOutlined />,
+      label: '完整交易',
+    },
+    {
+      key: '/statistics',
+      icon: <BarChartOutlined />,
+      label: '统计分析',
+    },
+    {
+      key: '/t-analysis',
+      icon: <LineChartOutlined />,
+      label: '做T分析',
+    },
+    {
+      key: '/signals',
+      icon: <ThunderboltOutlined />,
+      label: (
+        <Badge count={pendingCount} size="small" offset={[6, 0]}>
+          <span style={{ color: location.pathname === '/signals' ? '#fff' : 'rgba(255,255,255,0.65)' }}>信号与风险</span>
+        </Badge>
+      ),
+    },
+    {
+      key: '/journal',
+      icon: <FileTextOutlined />,
+      label: '交易日志',
+    },
+    {
+      key: '/stop-loss-lab',
+      icon: <BarChartOutlined />,
+      label: '算法实验室',
+    },
+    {
+      key: '/settings',
+      icon: <SettingOutlined />,
+      label: '设置',
+    },
+  ]
 
   return (
     <Layout style={{ minHeight: '100vh' }}>

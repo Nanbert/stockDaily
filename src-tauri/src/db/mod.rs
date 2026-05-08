@@ -4,7 +4,6 @@ use crate::utils::error::Result;
 
 pub mod models;
 pub mod queries;
-pub mod dao;
 
 static DB_POOL: OnceLock<SqlitePool> = OnceLock::new();
 

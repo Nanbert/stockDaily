@@ -13,15 +13,6 @@ pub enum TradeType {
     Sell,
 }
 
-#[allow(dead_code)]
-impl TradeType {
-    pub fn as_str(&self) -> &str {
-        match self {
-            TradeType::Buy => "BUY",
-            TradeType::Sell => "SELL",
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq, Eq, Type)]
 #[sqlx(type_name = "TEXT", rename_all = "UPPERCASE")]
@@ -31,15 +22,6 @@ pub enum TradeStatus {
     Closed,
 }
 
-#[allow(dead_code)]
-impl TradeStatus {
-    pub fn as_str(&self) -> &str {
-        match self {
-            TradeStatus::Open => "OPEN",
-            TradeStatus::Closed => "CLOSED",
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq, Eq, Type)]
 #[sqlx(type_name = "TEXT", rename_all = "UPPERCASE")]
@@ -56,18 +38,6 @@ pub enum TradeCategory {
     Close,
 }
 
-#[allow(dead_code)]
-impl TradeCategory {
-    pub fn as_str(&self) -> &str {
-        match self {
-            TradeCategory::Init => "INIT",
-            TradeCategory::Add => "ADD",
-            TradeCategory::TBuy => "T_BUY",
-            TradeCategory::TSell => "T_SELL",
-            TradeCategory::Close => "CLOSE",
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq, Eq, Type)]
 #[sqlx(type_name = "TEXT", rename_all = "UPPERCASE")]
@@ -280,51 +250,6 @@ pub struct TPairWithDetail {
     pub sell_transfer_fee: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Type)]
-pub struct StockSignal {
-    pub id: i64,
-    pub stock_code: String,
-    pub signal_date: String,
-    pub signal_category: String,
-    pub signal_type: SignalType,
-    pub signal_name: String,
-    pub importance: i64,
-    pub old_value: Option<String>,
-    pub new_value: Option<String>,
-    pub description: Option<String>,
-    pub risk_score: f64,
-    pub is_auto_detected: bool,
-    pub created_at: String,
-}
-
-#[derive(Debug, Deserialize, Type)]
-pub struct CreateSignalDto {
-    pub stock_code: String,
-    pub signal_date: String,
-    pub signal_category: String,
-    pub signal_type: SignalType,
-    pub signal_name: String,
-    pub importance: i64,
-    pub old_value: Option<String>,
-    pub new_value: Option<String>,
-    pub description: Option<String>,
-    pub risk_score: f64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Type)]
-pub struct RiskAlert {
-    pub id: i64,
-    pub stock_code: String,
-    pub alert_date: String,
-    pub cumulative_risk: f64,
-    pub risk_level: String,
-    pub positive_count: i64,
-    pub negative_count: i64,
-    pub alert_message: Option<String>,
-    pub is_acknowledged: bool,
-    pub created_at: String,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct BasicStats {
     pub total_trades: i64,
@@ -381,6 +306,7 @@ pub struct TradeSet {
     pub hold_days: i64,                       // 持仓天数（平仓时计算）
     pub current_price: Option<f64>,           // 当前价格
     pub notes: Option<String>,
+    pub indicator_stats: Option<String>,      // 技术指标统计（JSON格式）
     pub created_at: String,
     pub updated_at: String,
     pub closed_at: Option<String>,

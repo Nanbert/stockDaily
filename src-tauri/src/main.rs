@@ -5,6 +5,19 @@ mod db;
 mod services;
 mod utils;
 
+#[macro_export]
+/// 辅助宏：绑定可选参数到 QueryBuilder
+macro_rules! bind_opt {
+    ($qb:expr, { $($opt:expr => $cond:expr),* $(,)? }) => {{
+        $(
+            if let Some(v) = $opt {
+                $qb.push($cond);
+                $qb.push_bind(v);
+            }
+        )*
+    }};
+}
+
 use tauri::Manager;
 
 #[tokio::main]
@@ -48,9 +61,6 @@ async fn main() {
         ts += &typ::<Position>(&conf);
         ts += &typ::<TTradePair>(&conf);
         ts += &typ::<TPairWithDetail>(&conf);
-        ts += &typ::<StockSignal>(&conf);
-        ts += &typ::<CreateSignalDto>(&conf);
-        ts += &typ::<RiskAlert>(&conf);
         ts += &typ::<BasicStats>(&conf);
         ts += &typ::<EquityPoint>(&conf);
         ts += &typ::<CreateTradeSetDto>(&conf);
@@ -68,12 +78,22 @@ async fn main() {
 
         // Stop loss 类型
         use services::stop_loss_service::*;
-        use commands::stop_loss::*;
+        use commands::stop_loss::{PositionStopLossAdvice, AlgorithmInfo as StopLossAlgorithmInfo};
         ts += &typ::<PriceBar>(&conf);
         ts += &typ::<StopLossParams>(&conf);
         ts += &typ::<StopLossResult>(&conf);
-        ts += &typ::<AlgorithmInfo>(&conf);
+        ts += &typ::<StopLossAlgorithmInfo>(&conf);
         ts += &typ::<PositionStopLossAdvice>(&conf);
+
+        // 技术指标类型
+        use services::technical_indicators::types::*;
+        use services::trade_set_service::TradeSetIndicatorSignal;
+        use services::stock_data_service::RealtimeAnalysisData;
+        ts += &typ::<IndicatorSignal>(&conf);
+        ts += &typ::<IndicatorStatistics>(&conf);
+        ts += &typ::<SignalCount>(&conf);
+        ts += &typ::<TradeSetIndicatorSignal>(&conf);
+        ts += &typ::<RealtimeAnalysisData>(&conf);
 
         match write(&export_path, ts) {
             Ok(_) => tracing::info!("TypeScript types exported to: {}", export_path.display()),
@@ -128,12 +148,6 @@ async fn main() {
             commands::t_trade::get_t_trade_pairs_by_set,
             commands::t_trade::create_t_pair,
             commands::t_trade::delete_t_pair,
-            commands::signal::create_signal,
-            commands::signal::get_signals,
-            commands::signal::delete_signal,
-            commands::signal::calculate_risk_score,
-            commands::signal::get_risk_alerts,
-            commands::signal::acknowledge_alert,
             commands::stats::get_basic_stats,
             commands::stats::get_monthly_pnl,
             commands::stats::get_equity_curve,
@@ -142,6 +156,18 @@ async fn main() {
             commands::trade_set::get_open_trade_set_by_stock,
             commands::trade_set::calculate_trade_set_pnl,
             commands::trade_set::batch_calculate_trade_set_pnl,
+            commands::trade_set::calculate_trade_set_indicators,
+            commands::trade_set::get_trade_set_indicators,
+            commands::trade_set::get_trade_set_indicator_signals,
+            commands::trade_set::get_trade_set_indicator_history,
+            commands::trade_set::create_manual_signal,
+            commands::trade_set::update_manual_signal,
+            commands::trade_set::delete_manual_signal,
+            commands::trade_set::get_realtime_analysis,
+            commands::trade_set::save_manual_analysis,
+            commands::trade_set::get_pending_analysis_count,
+            commands::trade_set::get_market_analysis_pending_status,
+            commands::trade_set::get_position_dashboard_stats,
             commands::stock_price::refresh_all_stock_prices,
             commands::config::get_fee_config,
             commands::config::update_fee_config,

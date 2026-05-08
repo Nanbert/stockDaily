@@ -13,9 +13,6 @@ export type UpdateTradeDto = { stock_code: string | null; stock_name: string | n
 
 
 
-
-
-
 export type EquityPoint = { date: string; equity: number }
 export type CreateTradeSetDto = { stock_code: string; stock_name: string; start_date: string }
 
@@ -39,6 +36,10 @@ export type PriceBar = { date: string; high: number; low: number; close: number 
  */
 export type StopLossResult = { date: string; current_low: number; prev_low: number; penetration_points: number; penetration_flag: number; sum_penetration_10d: number; count_penetration_10d: number; avg_penetration: number; raw_stop_loss: number; final_stop_loss: number }
 /**
+ * 止损算法参数（手动补充，后端没有对应的 specta 导出）
+ */
+export type StopLossParams = { lookback_period: number; multiplier: number; keep_days: number }
+/**
  * 算法元数据（返回给前端）
  */
 export type AlgorithmInfo = { id: string; name: string; description: string; source: string; default_params: StopLossParams }
@@ -46,3 +47,17 @@ export type AlgorithmInfo = { id: string; name: string; description: string; sou
  * 持仓止损建议
  */
 export type PositionStopLossAdvice = { stock_code: string; stock_name: string; current_price: number; stop_loss_price: number; stop_loss_distance_pct: number; is_triggered: boolean; algorithm: string }
+/**
+ * 单个技术指标信号
+ */
+export type IndicatorSignal = { date: string; signal_type: SignalType; signal_name: string; signal_tag: string; indicator_value: any; description: string | null }
+/**
+ * 单个算法的统计结果
+ */
+export type IndicatorStatistics = { algorithm_id: string; algorithm_name: string; signals: SignalCount[] }
+/**
+ * 信号计数统计
+ */
+export type SignalCount = { tag: string; name: string; signal_type: SignalType; count: number }
+
+

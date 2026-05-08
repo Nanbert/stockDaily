@@ -1,7 +1,6 @@
 pub mod trade;
 pub mod position;
 pub mod t_trade;
-pub mod signal;
 pub mod stats;
 pub mod trade_set;
 pub mod stock_price;

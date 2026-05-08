@@ -15,7 +15,7 @@ pub async fn create_journal(pool: &SqlitePool, mut dto: CreateJournalDto) -> Res
         // 如果传了 operation_id，自动查得 trade_id 和 trade_set_id
         let op = sqlx::query(
             r#"
-            SELECT trade_id, trade_set_id
+            SELECT original_trade_id, trade_set_id
             FROM trade_set_operations
             WHERE id = ?
             "#,
@@ -25,7 +25,7 @@ pub async fn create_journal(pool: &SqlitePool, mut dto: CreateJournalDto) -> Res
         .await?;
 
         if let Some(row) = op {
-            dto.trade_id = row.try_get("trade_id")?;
+            dto.trade_id = row.try_get("original_trade_id")?;
             dto.trade_set_id = row.try_get("trade_set_id")?;
         }
     } else if dto.trade_set_id.is_none() {
@@ -35,7 +35,7 @@ pub async fn create_journal(pool: &SqlitePool, mut dto: CreateJournalDto) -> Res
                 r#"
                 SELECT trade_set_id
                 FROM trade_set_operations
-                WHERE trade_id = ?
+                WHERE original_trade_id = ?
                 LIMIT 1
                 "#,
             )
@@ -105,7 +105,7 @@ pub async fn update_journal(pool: &SqlitePool, id: i64, mut dto: UpdateJournalDt
     if let Some(operation_id) = dto.operation_id {
         let op = sqlx::query(
             r#"
-            SELECT trade_id, trade_set_id
+            SELECT original_trade_id, trade_set_id
             FROM trade_set_operations
             WHERE id = ?
             "#,
@@ -115,7 +115,7 @@ pub async fn update_journal(pool: &SqlitePool, id: i64, mut dto: UpdateJournalDt
         .await?;
 
         if let Some(row) = op {
-            dto.trade_id = row.try_get("trade_id")?;
+            dto.trade_id = row.try_get("original_trade_id")?;
             dto.trade_set_id = row.try_get("trade_set_id")?;
         }
     }

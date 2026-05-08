@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react'
-import { Card, Descriptions, Typography, Space, Button, Tag, Spin, Table, Alert, message } from 'antd'
-import { ArrowLeftOutlined } from '@ant-design/icons'
+import { Card, Descriptions, Typography, Space, Button, Tag, Spin, Table, Alert, message, Row, Col } from 'antd'
+import { ArrowLeftOutlined, ReloadOutlined } from '@ant-design/icons'
 import { useParams, useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { tradeSetApi, tTradeApi } from '@/api'
-import type { TradeSet, TradeSetOperation, TradeCategory, TPairWithDetail, TradeSetPnl } from '@/types'
+import type { TradeSet, TradeSetOperation, TradeCategory, TPairWithDetail, TradeSetPnl, IndicatorStatistics, TradeSetIndicatorSignal } from '@/types'
 
 const { Title } = Typography
 
@@ -16,12 +16,17 @@ export default function ClosedTradeDetail() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    loadDetail()
-  }, [id])
+  // 技术指标相关状态
+  const [indicatorStats, setIndicatorStats] = useState<IndicatorStatistics[]>([])
+  const [indicatorSignals, setIndicatorSignals] = useState<TradeSetIndicatorSignal[]>([])
+  const [calculatingIndicators, setCalculatingIndicators] = useState(false)
 
   const [tPairs, setTPairs] = useState<TPairWithDetail[]>([])
   const [pnl, setPnl] = useState<TradeSetPnl | null>(null)
+
+  useEffect(() => {
+    loadDetail()
+  }, [id])
 
   const loadDetail = async () => {
     if (!id) {
@@ -36,16 +41,20 @@ export default function ClosedTradeDetail() {
     setLoading(true)
     setError(null)
     try {
-      const [setResult, pairs, pnlResult] = await Promise.all([
+      const [setResult, pairs, pnlResult, statsResult, signalsResult] = await Promise.all([
         tradeSetApi.getTradeSetById(parsedId),
         tTradeApi.getTTradePairsBySet(parsedId),
         tradeSetApi.calculatePnl(parsedId),
+        tradeSetApi.getIndicators(parsedId),
+        tradeSetApi.getIndicatorSignals(parsedId),
       ])
 
       setTradeSet(setResult[0])
       setOperations(setResult[1])
       setTPairs(pairs)
       setPnl(pnlResult)
+      setIndicatorStats(statsResult)
+      setIndicatorSignals(signalsResult)
     } catch (e: any) {
       console.error('加载交易详情失败:', e)
       const errorMsg = e?.toString() || '加载失败'
@@ -53,6 +62,27 @@ export default function ClosedTradeDetail() {
       message.error('加载交易详情失败: ' + errorMsg)
     } finally {
       setLoading(false)
+    }
+  }
+
+  // 计算技术指标
+  const handleCalculateIndicators = async () => {
+    if (!id) return
+    const parsedId = parseInt(id)
+    if (isNaN(parsedId)) return
+
+    setCalculatingIndicators(true)
+    try {
+      const stats = await tradeSetApi.calculateIndicators(parsedId)
+      const signals = await tradeSetApi.getIndicatorSignals(parsedId)
+      setIndicatorStats(stats)
+      setIndicatorSignals(signals)
+      message.success('指标计算完成')
+    } catch (e: any) {
+      console.error('计算指标失败:', e)
+      message.error('计算指标失败: ' + (e?.toString() || '未知错误'))
+    } finally {
+      setCalculatingIndicators(false)
     }
   }
 
@@ -77,10 +107,13 @@ export default function ClosedTradeDetail() {
     },
     {
       title: '持仓天数',
-      dataIndex: 'hold_days',
       key: 'hold_days',
       width: 100,
-      render: (days: number) => `${days}天`,
+      render: (_: any, record: any) => {
+        const buyDate = dayjs(record.buy_date)
+        const sellDate = dayjs(record.sell_date)
+        return `${sellDate.diff(buyDate, 'day')}天`
+      },
     },
     {
       title: '买入价格',
@@ -108,8 +141,8 @@ export default function ClosedTradeDetail() {
       width: 120,
       render: (_: any, record: any) => {
         return ((record.buy_commission || 0) + (record.buy_transfer_fee || 0) +
-                (record.sell_commission || 0) + (record.sell_stamp_tax || 0) +
-                (record.sell_transfer_fee || 0)).toFixed(2)
+          (record.sell_commission || 0) + (record.sell_stamp_tax || 0) +
+          (record.sell_transfer_fee || 0)).toFixed(2)
       },
     },
     {
@@ -189,6 +222,47 @@ export default function ClosedTradeDetail() {
     },
   ]
 
+  const signalColumns = [
+    {
+      title: '日期',
+      dataIndex: 'signal_date',
+      key: 'signal_date',
+      width: 120,
+    },
+    {
+      title: '指标',
+      dataIndex: 'algorithm_id',
+      key: 'algorithm_id',
+      width: 80,
+      render: (id: string) => (
+        <Tag color="blue">{id.toUpperCase()}</Tag>
+      ),
+    },
+    {
+      title: '类型',
+      dataIndex: 'signal_type',
+      key: 'signal_type',
+      width: 100,
+      render: (type: string) => (
+        <Tag color={type === 'POSITIVE' ? 'green' : type === 'NEGATIVE' ? 'red' : 'default'}>
+          {type === 'POSITIVE' ? '利好' : type === 'NEGATIVE' ? '利空' : '中性'}
+        </Tag>
+      ),
+    },
+    {
+      title: '信号',
+      dataIndex: 'signal_name',
+      key: 'signal_name',
+      width: 100,
+    },
+    {
+      title: '描述',
+      dataIndex: 'description',
+      key: 'description',
+      ellipsis: true,
+    },
+  ]
+
   if (loading) {
     return <Spin size="large" style={{ display: 'block', margin: '100px auto' }} />
   }
@@ -228,16 +302,6 @@ export default function ClosedTradeDetail() {
   const isClosed = tradeSet.status === 'CLOSED'
   const holdOps = getHoldOperations()
 
-  // 计算配对的持仓天数
-  const tPairsWithHoldDays = tPairs.map(pair => {
-    const buyDate = dayjs(pair.buy_date)
-    const sellDate = dayjs(pair.sell_date)
-    return {
-      ...pair,
-      hold_days: sellDate.diff(buyDate, 'day'),
-    }
-  })
-
   const getClosePrice = (): number | null => {
     if (!isClosed) return null
     const sells = operations
@@ -259,9 +323,6 @@ export default function ClosedTradeDetail() {
 
   const displayHoldDays = calculateHoldDays()
 
-  // 使用后端统一计算的盈亏数据
-  // 已平仓：直接使用后端计算的 net_profit
-  // 未平仓：使用后端实时计算的 total_pnl
   const totalProfit = isClosed ? tradeSet.net_profit : pnl?.total_pnl ?? null
   const holdProfit = pnl?.floating_pnl ?? 0
 
@@ -282,6 +343,7 @@ export default function ClosedTradeDetail() {
         </Tag>
       </Space>
 
+      {/* 核心指标 */}
       <Card title="核心指标" style={{ marginBottom: 24 }}>
         <Descriptions bordered column={4}>
           <Descriptions.Item label="建仓日期">{tradeSet.start_date}</Descriptions.Item>
@@ -341,22 +403,89 @@ export default function ClosedTradeDetail() {
         </Descriptions>
       </Card>
 
+      {/* 做T明细 */}
       <Card title="做T明细" style={{ marginBottom: 24 }}>
         <Table
           columns={tPairColumns}
-          dataSource={tPairsWithHoldDays}
+          dataSource={tPairs}
           rowKey="id"
           pagination={false}
         />
       </Card>
 
-      <Card title="底仓明细">
+      {/* 底仓明细 */}
+      <Card title="底仓明细" style={{ marginBottom: 24 }}>
         <Table
           columns={holdOpColumns}
           dataSource={holdOps}
           rowKey="id"
           pagination={false}
         />
+      </Card>
+
+      {/* 技术指标信号 */}
+      <Card
+        title="技术指标"
+        extra={
+          <Button
+            type="primary"
+            size="small"
+            icon={<ReloadOutlined spin={calculatingIndicators} />}
+            onClick={handleCalculateIndicators}
+            disabled={calculatingIndicators}
+          >
+            {calculatingIndicators ? '计算中...' : '重新计算'}
+          </Button>
+        }
+      >
+        {indicatorStats.length > 0 ? (
+          <div style={{ marginBottom: 24 }}>
+            <Row gutter={16}>
+              {indicatorStats.map(stat => (
+                <Col span={8} key={stat.algorithm_id}>
+                  <Card
+                    title={stat.algorithm_name}
+                    size="small"
+                    style={{ height: '100%' }}
+                  >
+                    <Space wrap direction="vertical" style={{ width: '100%' }}>
+                      {stat.signals.map(s => (
+                        <Tag
+                          key={s.tag}
+                          color={s.signal_type === 'POSITIVE' ? 'green' : s.signal_type === 'NEGATIVE' ? 'red' : 'default'}
+                          style={{ fontSize: 14, padding: '4px 12px' }}
+                        >
+                          {s.name}: {s.count} 次
+                        </Tag>
+                      ))}
+                      {stat.signals.length === 0 && (
+                        <span style={{ color: '#999' }}>暂无信号</span>
+                      )}
+                    </Space>
+                  </Card>
+                </Col>
+              ))}
+            </Row>
+          </div>
+        ) : (
+          <Alert
+            message="暂无技术指标数据"
+            description="点击右上角按钮计算该交易持仓期间的 MACD/RSI/KDJ 技术指标信号"
+            type="info"
+            showIcon
+            style={{ marginBottom: 24 }}
+          />
+        )}
+
+        {indicatorSignals.length > 0 && (
+          <Table
+            title={() => '信号历史'}
+            columns={signalColumns}
+            dataSource={indicatorSignals.sort((a, b) => b.signal_date.localeCompare(a.signal_date))}
+            rowKey="id"
+            pagination={{ pageSize: 20 }}
+          />
+        )}
       </Card>
     </div>
   )

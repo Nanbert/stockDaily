@@ -4,9 +4,9 @@ use crate::services::stats_service;
 use crate::utils::error::Result;
 
 #[tauri::command]
-pub async fn get_basic_stats(start_date: Option<String>, end_date: Option<String>) -> Result<BasicStats> {
+pub async fn get_basic_stats() -> Result<BasicStats> {
     let pool = get_db_pool()?;
-    stats_service::get_basic_stats(pool, start_date, end_date).await
+    stats_service::get_basic_stats(pool).await
 }
 
 #[tauri::command]
@@ -16,7 +16,7 @@ pub async fn get_monthly_pnl() -> Result<Vec<(String, f64)>> {
 }
 
 #[tauri::command]
-pub async fn get_equity_curve(start_date: Option<String>, end_date: Option<String>) -> Result<Vec<EquityPoint>> {
+pub async fn get_equity_curve() -> Result<Vec<EquityPoint>> {
     let pool = get_db_pool()?;
-    stats_service::get_equity_curve(pool, start_date, end_date).await
+    stats_service::get_equity_curve(pool).await
 }
