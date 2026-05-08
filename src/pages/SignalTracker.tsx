@@ -115,6 +115,38 @@ const ALGORITHMS: AlgorithmConfig[] = [
       'KD 值在 20 以下为超卖区',
     ],
   },
+  {
+    id: 'force_index',
+    name: '强力指标 (Force Index)',
+    description: '出自《以交易为生》，结合价格变动和成交量，衡量多空双方力量的消长。',
+    params: {
+      short_period: 2,
+      long_period: 13,
+      extreme_lookback: 40,
+      extreme_high_mult: 8,
+      extreme_low_mult: 4,
+    },
+    paramLabels: {
+      short_period: '短期EMA周期',
+      long_period: '长期EMA周期',
+      extreme_lookback: '极端值回溯天数',
+      extreme_high_mult: '极端强势倍数',
+      extreme_low_mult: '极端弱势倍数',
+    },
+    calculation: [
+      '1. 原始强力指数 = (当日收盘价 - 前一日收盘价) × 当日成交量',
+      '2. 短期强力：原始值的 2 日 EMA 平滑（用于精准进出场）',
+      '3. 长期强力：原始值的 13 日 EMA 平滑（用于趋势判断）',
+    ],
+    usage: [
+      '强力指数由负转正，空方撤退，买入信号',
+      '强力指数由正转负，多头平仓，卖出信号',
+      '强力指数远超平均（>8倍），多方狂热，行情或将结束',
+      '强力指数远低于平均（>4倍），空方恐慌，下跌或将结束',
+      '价格新高但指标未新高：顶背离，平多信号',
+      '价格新低但指标未新低：底背离，平空信号',
+    ],
+  },
 ]
 
 export default function SignalTracker() {
@@ -145,6 +177,7 @@ export default function SignalTracker() {
     rsi: { period: 14, oversold: 30, overbought: 70 },
     macd: { fast_period: 12, slow_period: 26, signal_period: 9 },
     kdj: { n: 9, m1: 3, m2: 3, oversold: 20, overbought: 80 },
+    force_index: { short_period: 2, long_period: 13, extreme_lookback: 40, extreme_high_mult: 8, extreme_low_mult: 4 },
   })
 
   const loadData = async () => {
@@ -426,6 +459,7 @@ export default function SignalTracker() {
       macd: { positive: 0, negative: 0 },
       rsi: { positive: 0, negative: 0 },
       kdj: { positive: 0, negative: 0 },
+      force_index: { positive: 0, negative: 0 },
     }
 
     currentSignals.forEach(signal => {
@@ -443,6 +477,7 @@ export default function SignalTracker() {
       macd: 'MACD',
       rsi: 'RSI',
       kdj: 'KDJ',
+      force_index: '强力指标',
     }
 
     return Object.entries(stats).map(([key, value]) => ({
@@ -869,6 +904,28 @@ export default function SignalTracker() {
                 </ResponsiveContainer>
               ) : (
                 <Empty description="暂无 KDJ 数据" image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ paddingTop: 80 }} />
+              )
+            )}
+
+            {activeChartTab === 'force_index' && (
+              currentHistory.filter(p => p.force_ema2).length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={currentHistory} margin={{ top: 20, right: 30, left: 20, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <RechartsTooltip
+                      formatter={(value: any, name: any) => value ? [`${Number(value).toFixed(0)}`, name] : ['-', '']}
+                      labelFormatter={(label: any) => `日期: ${label}`}
+                    />
+                    <ReferenceLine y={0} stroke="#666" strokeDasharray="3 3" />
+                    <Line type="monotone" dataKey="force_ema2" name="短期强力(2日EMA)" stroke="#f5222d" strokeWidth={2} dot={false} />
+                    <Line type="monotone" dataKey="force_ema13" name="长期强力(13日EMA)" stroke="#1890ff" strokeWidth={2} dot={false} />
+                    <Legend />
+                  </LineChart>
+                </ResponsiveContainer>
+              ) : (
+                <Empty description="暂无强力指标数据" image={Empty.PRESENTED_IMAGE_SIMPLE} style={{ paddingTop: 80 }} />
               )
             )}
           </div>

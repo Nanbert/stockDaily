@@ -740,6 +740,7 @@ pub async fn get_trade_set_indicator_history(
     use crate::services::technical_indicators::algorithms::kdj::calculate_kdj;
     use crate::services::technical_indicators::algorithms::macd::calculate_macd;
     use crate::services::technical_indicators::algorithms::rsi::calculate_rsi;
+    use crate::services::technical_indicators::algorithms::force_index::calculate_force_index;
     use crate::services::technical_indicators::IndicatorHistoryPoint;
 
     // 1. 获取交易集信息
@@ -773,11 +774,12 @@ pub async fn get_trade_set_indicator_history(
     let rsi = calculate_rsi(&closes, rsi_period);
     let (dif, dea, macd_hist) = calculate_macd(&closes, macd_fast, macd_slow, macd_signal);
     let (k, d, j) = calculate_kdj(&highs, &lows, &closes, kdj_n, kdj_m1, kdj_m2);
+    let (force_raw, force_ema2, force_ema13) = calculate_force_index(&klines, 2, 13);
 
-    // 5. 找到开始日期的索引
+    // 6. 找到开始日期的索引
     let start_idx = klines.iter().position(|k| k.date >= trade_set.start_date).unwrap_or(0);
 
-    // 6. 组装历史数据（只返回持仓期间的数据）
+    // 7. 组装历史数据（只返回持仓期间的数据）
     let mut history = Vec::new();
     for i in start_idx..klines.len() {
         history.push(IndicatorHistoryPoint {
@@ -789,6 +791,9 @@ pub async fn get_trade_set_indicator_history(
             kdj_k: if k[i] != 0.0 { Some(k[i]) } else { None },
             kdj_d: if d[i] != 0.0 { Some(d[i]) } else { None },
             kdj_j: if j[i] != 0.0 { Some(j[i]) } else { None },
+            force_raw: if force_raw[i] != 0.0 { Some(force_raw[i]) } else { None },
+            force_ema2: if force_ema2[i] != 0.0 { Some(force_ema2[i]) } else { None },
+            force_ema13: if force_ema13[i] != 0.0 { Some(force_ema13[i]) } else { None },
         });
     }
 

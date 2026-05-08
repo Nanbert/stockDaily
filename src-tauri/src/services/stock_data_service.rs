@@ -14,6 +14,7 @@ struct SinaKLineItem {
     high: String,
     low: String,
     close: String,
+    volume: String,
 }
 
 /// 东方财富K线数据结构
@@ -81,6 +82,7 @@ pub async fn get_historical_kline_from_sina(
             high: item.high.parse().unwrap_or(0.0),
             low: item.low.parse().unwrap_or(0.0),
             close: item.close.parse().unwrap_or(0.0),
+            volume: item.volume.parse().unwrap_or(0.0),
         })
         .filter(|bar| bar.high > 0.0 && bar.low > 0.0)
         .collect();
@@ -121,12 +123,13 @@ pub async fn get_historical_kline_from_eastmoney(
     if let Some(data) = kline_response.data {
         for kline_str in data.klines {
             let parts: Vec<&str> = kline_str.split(',').collect();
-            if parts.len() >= 5 {
+            if parts.len() >= 6 {
                 result.push(PriceBar {
                     date: parts[0].to_string(),
                     high: parts[3].parse().unwrap_or(0.0),
                     low: parts[4].parse().unwrap_or(0.0),
                     close: parts[2].parse().unwrap_or(0.0),
+                    volume: parts[5].parse().unwrap_or(0.0),
                 });
             }
         }

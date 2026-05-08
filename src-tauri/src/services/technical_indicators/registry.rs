@@ -26,6 +26,7 @@ impl IndicatorRegistry {
         registry.register(Box::new(MacdAlgorithm));
         registry.register(Box::new(RsiAlgorithm));
         registry.register(Box::new(KdjAlgorithm));
+        registry.register(Box::new(ForceIndexAlgorithm));
 
         registry
     }

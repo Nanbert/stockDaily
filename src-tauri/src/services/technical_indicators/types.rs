@@ -16,6 +16,9 @@ pub struct IndicatorHistoryPoint {
     pub kdj_k: Option<f64>,
     pub kdj_d: Option<f64>,
     pub kdj_j: Option<f64>,
+    pub force_raw: Option<f64>,    // 原始强力指数
+    pub force_ema2: Option<f64>,   // 2日EMA平滑（短线）
+    pub force_ema13: Option<f64>,  // 13日EMA平滑（长线）
 }
 
 /// 单个技术指标信号

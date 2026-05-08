@@ -8,6 +8,7 @@ pub struct PriceBar {
     pub high: f64,      // 最高价
     pub low: f64,       // 最低价
     pub close: f64,     // 收盘价
+    pub volume: f64,    // 成交量（手）
 }
 
 /// 止损计算参数

@@ -106,6 +106,9 @@ export interface IndicatorHistoryPoint {
   kdj_k?: number | null
   kdj_d?: number | null
   kdj_j?: number | null
+  force_raw?: number | null    // 原始强力指数
+  force_ema2?: number | null   // 2日EMA平滑（短线）
+  force_ema13?: number | null  // 13日EMA平滑（长线）
 }
 
 export interface TradeSetIndicatorSignal {
