@@ -142,6 +142,7 @@ export default function TradeJournalPage() {
       const dto: CreateJournalDto | UpdateJournalDto = {
         ...values,
         journalDate: values.journalDate.format('YYYY-MM-DD'),
+        tags: values.tags ? values.tags.join(',') : undefined,
       }
 
       if (editingJournal) {

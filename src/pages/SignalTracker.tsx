@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { Card, Tabs, Empty, Spin, Calendar, Tooltip, Tag, Space, Modal, Button, Typography, Form, InputNumber, message, Row, Col, Radio, Input } from 'antd'
 import { ArrowUpOutlined, ArrowDownOutlined, SettingOutlined, SyncOutlined, UndoOutlined, PlusOutlined, BulbOutlined, CheckCircleOutlined } from '@ant-design/icons'
-import { tradeSetApi, type RealtimeAnalysisData, MARKET_ANALYSIS_ALGORITHMS, type MarketAnalysisPendingStatus } from '@/api'
+import { tradeSetApi, MARKET_ANALYSIS_ALGORITHMS, type MarketAnalysisPendingStatus } from '@/api'
 import type { TradeSet, IndicatorStatistics, TradeSetIndicatorSignal, IndicatorHistoryPoint } from '@/types'
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, Legend, LineChart, Line, ReferenceLine } from 'recharts'
 import { Dayjs } from 'dayjs'
@@ -160,8 +160,6 @@ export default function SignalTracker() {
   const [selectedDate, setSelectedDate] = useState<string>('')
   const [form] = Form.useForm()
   // 盘口研判状态
-  const [analysisLoading, setAnalysisLoading] = useState(false)
-  const [realtimeAnalysis, setRealtimeAnalysis] = useState<RealtimeAnalysisData | null>(null)
   const [activeMarketTab, setActiveMarketTab] = useState<string>('volume_ratio')
   const [marketPendingStatus, setMarketPendingStatus] = useState<MarketAnalysisPendingStatus[]>([])
   // 每个算法的人工输入值
@@ -169,9 +167,11 @@ export default function SignalTracker() {
     chip_peak: '',
     inner_outer_plate: '',
   })
-  // 内外盘手动输入
+  // 内外盘、量比、换手率手动输入
   const [innerPlate, setInnerPlate] = useState<string>('')
   const [outerPlate, setOuterPlate] = useState<string>('')
+  const [manualVolumeRatio, setManualVolumeRatio] = useState<string>('')
+  const [manualTurnoverRate, setManualTurnoverRate] = useState<string>('')
   // 用户自定义参数（按算法ID分组）
   const [userParams, setUserParams] = useState<Record<string, Record<string, number>>>({
     rsi: { period: 14, oversold: 30, overbought: 70 },
@@ -213,20 +213,6 @@ export default function SignalTracker() {
       console.error('加载数据失败:', e)
     } finally {
       setLoading(false)
-    }
-  }
-
-  // 加载实时盘口分析数据
-  const loadRealtimeAnalysis = async (stockCode: string) => {
-    setAnalysisLoading(true)
-    try {
-      const data = await tradeSetApi.getRealtimeAnalysis(stockCode)
-      setRealtimeAnalysis(data)
-    } catch (e) {
-      console.error('加载实时分析数据失败:', e)
-      message.error('加载实时分析数据失败')
-    } finally {
-      setAnalysisLoading(false)
     }
   }
 
@@ -328,17 +314,13 @@ export default function SignalTracker() {
       return { type: 'NEUTRAL', description: '内外盘相差无几，多空平衡，后市震荡概率大', value, level: 'normal' }
     }
 
-    // 其他算法需要 realtimeAnalysis
-    if (!realtimeAnalysis) {
-      return { type: 'NEUTRAL', description: '暂无数据', value: '-', level: 'normal' }
-    }
-
-    const { volume_ratio, turnover_rate } = realtimeAnalysis
-
     switch (algorithmId) {
       case 'volume_ratio': {
-        const value = volume_ratio.toFixed(2)
-        const vr = volume_ratio
+        const value = manualVolumeRatio || '-'
+        const vr = parseFloat(manualVolumeRatio) || 0
+        if (vr <= 0) {
+          return { type: 'NEUTRAL', description: '请输入量比值', value: '-', level: 'normal' }
+        }
         if (vr >= 10) {
           return { type: 'POSITIVE', description: '极度放量，反转意义强烈，密切关注', value, level: 'strong' }
         } else if (vr >= 5) {
@@ -356,8 +338,11 @@ export default function SignalTracker() {
         }
       }
       case 'turnover_rate': {
-        const value = `${turnover_rate.toFixed(2)}%`
-        const tr = turnover_rate
+        const value = manualTurnoverRate ? `${manualTurnoverRate}%` : '-'
+        const tr = parseFloat(manualTurnoverRate) || 0
+        if (tr <= 0) {
+          return { type: 'NEUTRAL', description: '请输入换手率值', value: '-', level: 'normal' }
+        }
         if (tr >= 10) {
           return { type: 'NEGATIVE', description: '换手率过高，多家博弈，注意风险，观望为主', value, level: 'strong' }
         } else if (tr >= 3) {
@@ -427,13 +412,6 @@ export default function SignalTracker() {
       message.error('保存失败')
     }
   }
-
-  // 切换tab时加载实时分析数据
-  useEffect(() => {
-    if (activeTab) {
-      loadRealtimeAnalysis(activeTab)
-    }
-  }, [activeTab, tradeSets])
 
   useEffect(() => {
     loadData()
@@ -933,77 +911,33 @@ export default function SignalTracker() {
 
         {/* 盘口研判卡片 */}
         <Card
-          title={
-            <Space>
-              <span>📊 盘口研判</span>
-              <Button
-                type="text"
-                size="small"
-                icon={<SyncOutlined spin={analysisLoading} />}
-                onClick={() => activeTab && loadRealtimeAnalysis(activeTab)}
-                disabled={analysisLoading || !activeTab}
-              >
-                刷新
-              </Button>
-            </Space>
-          }
+          title="📊 盘口研判"
           size="small"
           style={{ marginBottom: 16 }}
         >
-          {analysisLoading ? (
-            <div style={{ textAlign: 'center', padding: '30px 0' }}>
-              <Spin />
-            </div>
-          ) : realtimeAnalysis ? (
-            <div>
-              {/* 实时数据展示 */}
-              <Row gutter={16} style={{ marginBottom: 20 }}>
-                <Col span={6}>
-                  <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>当前价</div>
-                  <div style={{ fontSize: 20, fontWeight: 600 }}>¥{realtimeAnalysis.current_price.toFixed(2)}</div>
-                </Col>
-                <Col span={6}>
-                  <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>涨跌幅</div>
-                  <div style={{ fontSize: 20, fontWeight: 600, color: realtimeAnalysis.change_percent >= 0 ? '#52c41a' : '#f5222d' }}>
-                    {realtimeAnalysis.change_percent >= 0 ? '+' : ''}{realtimeAnalysis.change_percent.toFixed(2)}%
-                  </div>
-                </Col>
-                <Col span={6}>
-                  <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>量比</div>
-                  <div style={{ fontSize: 20, fontWeight: 600, color: realtimeAnalysis.volume_ratio >= 2 ? '#f5222d' : realtimeAnalysis.volume_ratio >= 1 ? '#52c41a' : '#faad14' }}>
-                    {realtimeAnalysis.volume_ratio.toFixed(2)}
-                  </div>
-                </Col>
-                <Col span={6}>
-                  <div style={{ fontSize: 12, color: '#999', marginBottom: 4 }}>换手率</div>
-                  <div style={{ fontSize: 20, fontWeight: 600, color: realtimeAnalysis.turnover_rate >= 10 ? '#f5222d' : realtimeAnalysis.turnover_rate >= 3 ? '#52c41a' : '#faad14' }}>
-                    {realtimeAnalysis.turnover_rate.toFixed(2)}%
-                  </div>
-                </Col>
-              </Row>
+          <div>
+            {/* 算法 Tab 切换 */}
+            <Tabs
+              activeKey={activeMarketTab}
+              onChange={setActiveMarketTab}
+              size="small"
+              items={MARKET_ANALYSIS_ALGORITHMS.map(algo => ({
+                key: algo.id,
+                label: (
+                  <Space>
+                    {isAlgorithmConfirmed(algo.id) ? (
+                      <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 14 }} />
+                    ) : (
+                      <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f5222d', display: 'inline-block' }} />
+                    )}
+                    {algo.name}
+                  </Space>
+                ),
+              }))}
+            />
 
-              {/* 算法 Tab 切换 */}
-              <Tabs
-                activeKey={activeMarketTab}
-                onChange={setActiveMarketTab}
-                size="small"
-                items={MARKET_ANALYSIS_ALGORITHMS.map(algo => ({
-                  key: algo.id,
-                  label: (
-                    <Space>
-                      {isAlgorithmConfirmed(algo.id) ? (
-                        <CheckCircleOutlined style={{ color: '#52c41a', fontSize: 14 }} />
-                      ) : (
-                        <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f5222d', display: 'inline-block' }} />
-                      )}
-                      {algo.name}
-                    </Space>
-                  ),
-                }))}
-              />
-
-              {/* 当前算法内容 */}
-              <div style={{ marginTop: 16 }}>
+            {/* 当前算法内容 */}
+            <div style={{ marginTop: 16 }}>
                 {(() => {
                   const algo = MARKET_ANALYSIS_ALGORITHMS.find(a => a.id === activeMarketTab)
                   const suggestion = getAlgorithmSuggestion(activeMarketTab)
@@ -1012,7 +946,7 @@ export default function SignalTracker() {
 
                   return (
                     <div>
-                      {/* 参考提示卡片 */}
+                      {/* 参考提示卡片 + 输入框 */}
                       <div style={{
                         marginBottom: 20,
                         padding: '16px',
@@ -1022,7 +956,7 @@ export default function SignalTracker() {
                         border: `1px solid ${suggestion.type === 'POSITIVE' ? '#b7eb8f' :
                                             suggestion.type === 'NEGATIVE' ? '#ffccc7' : '#ffe58f'}`,
                       }}>
-                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16 }}>
                           <div style={{ flex: 1 }}>
                             <div style={{ display: 'flex', alignItems: 'center', marginBottom: 8 }}>
                               <BulbOutlined style={{
@@ -1046,56 +980,102 @@ export default function SignalTracker() {
                               {suggestion.description}
                             </div>
                           </div>
-                          {/* 量比/换手率：右侧显示数值 */}
-                          {activeMarketTab !== 'inner_outer_plate' && activeMarketTab !== 'chip_peak' && (
-                            <div style={{ textAlign: 'right', marginLeft: 16, minWidth: 80 }}>
-                              <div style={{
-                                fontSize: 24,
-                                fontWeight: 700,
-                                color: suggestion.type === 'POSITIVE' ? '#52c41a' :
-                                       suggestion.type === 'NEGATIVE' ? '#f5222d' : '#faad14',
-                              }}>
-                                {suggestion.value}
+                          {/* 右侧输入框：量比/换手率 */}
+                          {activeMarketTab === 'volume_ratio' && (
+                            <div style={{ minWidth: 120 }}>
+                              <div style={{ fontSize: 11, color: '#999', marginBottom: 4, textAlign: 'center' }}>
+                                量比
                               </div>
-                              <div style={{ fontSize: 10, color: '#999' }}>
-                                {algo?.name}
+                              <Input
+                                type="number"
+                                step="0.01"
+                                placeholder="0.00"
+                                value={manualVolumeRatio}
+                                onChange={(e) => setManualVolumeRatio(e.target.value)}
+                                style={{
+                                  textAlign: 'center',
+                                  fontSize: 20,
+                                  fontWeight: 700,
+                                  color: suggestion.type === 'POSITIVE' ? '#52c41a' :
+                                         suggestion.type === 'NEGATIVE' ? '#f5222d' : '#faad14',
+                                  background: 'transparent',
+                                  border: '1px solid rgba(0,0,0,0.1)',
+                                }}
+                              />
+                            </div>
+                          )}
+                          {activeMarketTab === 'turnover_rate' && (
+                            <div style={{ minWidth: 120 }}>
+                              <div style={{ fontSize: 11, color: '#999', marginBottom: 4, textAlign: 'center' }}>
+                                换手率(%)
                               </div>
+                              <Input
+                                type="number"
+                                step="0.01"
+                                placeholder="0.00"
+                                value={manualTurnoverRate}
+                                onChange={(e) => setManualTurnoverRate(e.target.value)}
+                                style={{
+                                  textAlign: 'center',
+                                  fontSize: 20,
+                                  fontWeight: 700,
+                                  color: suggestion.type === 'POSITIVE' ? '#52c41a' :
+                                         suggestion.type === 'NEGATIVE' ? '#f5222d' : '#faad14',
+                                  background: 'transparent',
+                                  border: '1px solid rgba(0,0,0,0.1)',
+                                }}
+                              />
+                            </div>
+                          )}
+                          {/* 内外盘：输入框 */}
+                          {activeMarketTab === 'inner_outer_plate' && (
+                            <div style={{ minWidth: 200 }}>
+                              <Row gutter={8}>
+                                <Col span={12}>
+                                  <div style={{ fontSize: 11, color: '#999', marginBottom: 4, textAlign: 'center' }}>
+                                    📥 内盘
+                                  </div>
+                                  <Input
+                                    type="number"
+                                    placeholder="0"
+                                    value={innerPlate}
+                                    onChange={(e) => setInnerPlate(e.target.value)}
+                                    style={{
+                                      textAlign: 'center',
+                                      fontSize: 16,
+                                      fontWeight: 700,
+                                      color: suggestion.type === 'POSITIVE' ? '#52c41a' :
+                                             suggestion.type === 'NEGATIVE' ? '#f5222d' : '#faad14',
+                                      background: 'transparent',
+                                      border: '1px solid rgba(0,0,0,0.1)',
+                                    }}
+                                  />
+                                </Col>
+                                <Col span={12}>
+                                  <div style={{ fontSize: 11, color: '#999', marginBottom: 4, textAlign: 'center' }}>
+                                    📤 外盘
+                                  </div>
+                                  <Input
+                                    type="number"
+                                    placeholder="0"
+                                    value={outerPlate}
+                                    onChange={(e) => setOuterPlate(e.target.value)}
+                                    style={{
+                                      textAlign: 'center',
+                                      fontSize: 16,
+                                      fontWeight: 700,
+                                      color: suggestion.type === 'POSITIVE' ? '#52c41a' :
+                                             suggestion.type === 'NEGATIVE' ? '#f5222d' : '#faad14',
+                                      background: 'transparent',
+                                      border: '1px solid rgba(0,0,0,0.1)',
+                                    }}
+                                  />
+                                </Col>
+                              </Row>
                             </div>
                           )}
                         </div>
                       </div>
-
-                      {/* 内外盘：显示输入框 */}
-                      {activeMarketTab === 'inner_outer_plate' && (
-                        <div style={{ marginBottom: 20, padding: '20px', background: '#fafafa', borderRadius: 8 }}>
-                          <Row gutter={16}>
-                            <Col span={12}>
-                              <div style={{ fontSize: 12, color: '#999', marginBottom: 4, textAlign: 'left' }}>
-                                📥 内盘（主动卖出）
-                              </div>
-                              <Input
-                                type="number"
-                                placeholder="输入内盘数值"
-                                value={innerPlate}
-                                onChange={(e) => setInnerPlate(e.target.value)}
-                                style={{ textAlign: 'center', fontSize: 16, fontWeight: 600 }}
-                              />
-                            </Col>
-                            <Col span={12}>
-                              <div style={{ fontSize: 12, color: '#999', marginBottom: 4, textAlign: 'left' }}>
-                                📤 外盘（主动买入）
-                              </div>
-                              <Input
-                                type="number"
-                                placeholder="输入外盘数值"
-                                value={outerPlate}
-                                onChange={(e) => setOuterPlate(e.target.value)}
-                                style={{ textAlign: 'center', fontSize: 16, fontWeight: 600 }}
-                              />
-                            </Col>
-                          </Row>
-                        </div>
-                      )}
 
                       {/* 规则速查表 */}
                       <Card size="small" title={`📋 ${rules.title}速查表`} style={{ marginBottom: 20 }}>
@@ -1189,11 +1169,6 @@ export default function SignalTracker() {
                 })()}
               </div>
             </div>
-          ) : (
-            <div style={{ textAlign: 'center', padding: '30px 0', color: '#999' }}>
-              请先选择持仓股票
-            </div>
-          )}
         </Card>
 
         {/* 柱状图 */}
@@ -1216,7 +1191,6 @@ export default function SignalTracker() {
             )}
           </div>
         </Card>
-
       </Card>
 
       {/* 日历视图 */}

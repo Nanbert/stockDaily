@@ -9,7 +9,6 @@ import type { TradeSet, BatchPnlResult } from '@/types'
 import { formatPnl, formatYield } from '@/utils/pnl'
 
 const { RangePicker } = DatePicker
-const { TabPane } = Tabs
 
 export default function ClosedTradeList() {
   const [openSets, setOpenSets] = useState<TradeSet[]>([])
@@ -284,79 +283,93 @@ export default function ClosedTradeList() {
       />
 
       <Card>
-        <Tabs defaultActiveKey="open">
-          <TabPane tab={`进行中 (${openSets.length})`} key="open">
-            <Descriptions column={3} style={{ marginBottom: 16 }}>
-              <Descriptions.Item label="总持仓">{openSets.length} 只</Descriptions.Item>
-              <Descriptions.Item label="总市值">
-                {openSets.reduce((sum, set) => sum + (set.current_price || set.avg_cost) * set.current_quantity, 0).toFixed(2)} 元
-              </Descriptions.Item>
-              <Descriptions.Item label="持仓成本">
-                {openSets.reduce((sum, set) => sum + set.avg_cost * set.current_quantity, 0).toFixed(2)} 元
-              </Descriptions.Item>
-            </Descriptions>
+        <Tabs
+          defaultActiveKey="open"
+          items={[
+            {
+              key: 'open',
+              label: `进行中 (${openSets.length})`,
+              children: (
+                <>
+                  <Descriptions column={3} style={{ marginBottom: 16 }}>
+                    <Descriptions.Item label="总持仓">{openSets.length} 只</Descriptions.Item>
+                    <Descriptions.Item label="总市值">
+                      {openSets.reduce((sum, set) => sum + (set.current_price || set.avg_cost) * set.current_quantity, 0).toFixed(2)} 元
+                    </Descriptions.Item>
+                    <Descriptions.Item label="持仓成本">
+                      {openSets.reduce((sum, set) => sum + set.avg_cost * set.current_quantity, 0).toFixed(2)} 元
+                    </Descriptions.Item>
+                  </Descriptions>
 
-            <div style={{ marginBottom: 16, display: 'flex', gap: 16 }}>
-              <Input
-                placeholder="搜索股票代码/名称"
-                prefix={<SearchOutlined />}
-                allowClear
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                style={{ width: 250 }}
-              />
-              <RangePicker
-                placeholder={['开始日期', '结束日期']}
-                value={dateRange}
-                onChange={(dates) => setDateRange(dates as [Dayjs, Dayjs] | null)}
-              />
-            </div>
+                  <div style={{ marginBottom: 16, display: 'flex', gap: 16 }}>
+                    <Input
+                      placeholder="搜索股票代码/名称"
+                      prefix={<SearchOutlined />}
+                      allowClear
+                      value={searchText}
+                      onChange={(e) => setSearchText(e.target.value)}
+                      style={{ width: 250 }}
+                    />
+                    <RangePicker
+                      placeholder={['开始日期', '结束日期']}
+                      value={dateRange}
+                      onChange={(dates) => setDateRange(dates as [Dayjs, Dayjs] | null)}
+                    />
+                  </div>
 
-            <Table
-              columns={openColumns}
-              dataSource={filteredOpenSets}
-              rowKey="id"
-              pagination={{ pageSize: 20, showSizeChanger: true }}
-            />
-          </TabPane>
+                  <Table
+                    columns={openColumns}
+                    dataSource={filteredOpenSets}
+                    rowKey="id"
+                    pagination={{ pageSize: 20, showSizeChanger: true }}
+                  />
+                </>
+              ),
+            },
+            {
+              key: 'closed',
+              label: `已平仓 (${closedSets.length})`,
+              children: (
+                <>
+                  <Descriptions column={3} style={{ marginBottom: 16 }}>
+                    <Descriptions.Item label="已平仓">{closedSets.length} 只</Descriptions.Item>
+                    <Descriptions.Item label="总盈亏">
+                      <span style={{
+                        color: closedSets.reduce((sum, set) => sum + set.net_profit, 0) >= 0 ? '#52c41a' : '#ff4d4f',
+                        fontWeight: 'bold',
+                      }}>
+                        {closedSets.reduce((sum, set) => sum + set.net_profit, 0).toFixed(2)} 元
+                      </span>
+                    </Descriptions.Item>
+                  </Descriptions>
 
-          <TabPane tab={`已平仓 (${closedSets.length})`} key="closed">
-            <Descriptions column={3} style={{ marginBottom: 16 }}>
-              <Descriptions.Item label="已平仓">{closedSets.length} 只</Descriptions.Item>
-              <Descriptions.Item label="总盈亏">
-                <span style={{
-                  color: closedSets.reduce((sum, set) => sum + set.net_profit, 0) >= 0 ? '#52c41a' : '#ff4d4f',
-                  fontWeight: 'bold',
-                }}>
-                  {closedSets.reduce((sum, set) => sum + set.net_profit, 0).toFixed(2)} 元
-                </span>
-              </Descriptions.Item>
-            </Descriptions>
+                  <div style={{ marginBottom: 16, display: 'flex', gap: 16 }}>
+                    <Input
+                      placeholder="搜索股票代码/名称"
+                      prefix={<SearchOutlined />}
+                      allowClear
+                      value={searchText}
+                      onChange={(e) => setSearchText(e.target.value)}
+                      style={{ width: 250 }}
+                    />
+                    <RangePicker
+                      placeholder={['开始日期', '结束日期']}
+                      value={dateRange}
+                      onChange={(dates) => setDateRange(dates as [Dayjs, Dayjs] | null)}
+                    />
+                  </div>
 
-            <div style={{ marginBottom: 16, display: 'flex', gap: 16 }}>
-              <Input
-                placeholder="搜索股票代码/名称"
-                prefix={<SearchOutlined />}
-                allowClear
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                style={{ width: 250 }}
-              />
-              <RangePicker
-                placeholder={['开始日期', '结束日期']}
-                value={dateRange}
-                onChange={(dates) => setDateRange(dates as [Dayjs, Dayjs] | null)}
-              />
-            </div>
-
-            <Table
-              columns={closedColumns}
-              dataSource={filteredClosedSets}
-              rowKey="id"
-              pagination={{ pageSize: 20, showSizeChanger: true }}
-            />
-          </TabPane>
-        </Tabs>
+                  <Table
+                    columns={closedColumns}
+                    dataSource={filteredClosedSets}
+                    rowKey="id"
+                    pagination={{ pageSize: 20, showSizeChanger: true }}
+                  />
+                </>
+              ),
+            },
+          ]}
+        />
       </Card>
     </div>
   )

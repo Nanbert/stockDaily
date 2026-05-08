@@ -327,7 +327,7 @@ export default function PositionList() {
                 hoverable
                 onClick={() => handleAlgorithmClick(algo.id)}
                 style={{ cursor: 'pointer' }}
-                bodyStyle={{ padding: '16px' }}
+                styles={{ body: { padding: '16px' } }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', marginBottom: '8px' }}>
                   <span style={{
