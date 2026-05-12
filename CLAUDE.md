@@ -85,10 +85,38 @@ stockDaily/
 
 **Tauri 会自动做 camelCase ↔ snake_case 的双向转换！**
 
-| 后端参数名 (Rust) | 前端必须传 (TypeScript) |
-|-------------------|-------------------------|
-| `id`              | `{ id }` ✅ |
-| `trade_set_id`    | `{ tradeSetId }` ✅ 但容易搞混 |
+| 后端参数名 (Rust: snake_case) | 前端必须传 (TypeScript: camelCase) |
+|--------------------------------|------------------------------------|
+| `id`                           | `{ id }` ✅ |
+| `stock_code`                   | `{ stockCode }` ✅ |
+| `trade_set_id`                 | `{ tradeSetId }` ✅ |
+| `strategy_name`                | `{ strategyName }` ✅ |
+
+**✅ 正确示例：**
+
+后端 (Rust):
+```rust
+pub async fn add_to_watchlist(
+    stock_code: String,    // snake_case
+    stock_name: String,    // snake_case
+) -> Result<Watchlist> {
+```
+
+前端 (TypeScript):
+```typescript
+callApi('add_to_watchlist', {
+  stockCode: '600000',    // camelCase
+  stockName: '浦发银行',  // camelCase
+})
+```
+
+**❌ 错误示例（会报错 "missing required key"）：**
+```typescript
+callApi('add_to_watchlist', {
+  stock_code: '600000',   // ❌ 不能用 snake_case
+  stock_name: '浦发银行', // ❌ 不能用 snake_case
+})
+```
 
 **💡 最佳实践：全部统一用 `id`！**
 

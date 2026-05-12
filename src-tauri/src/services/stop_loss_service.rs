@@ -14,9 +14,9 @@ pub struct PriceBar {
 /// 止损计算参数
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct StopLossParams {
-    pub lookback_period: usize,      // 回溯期
-    pub multiplier: f64,              // 倍数
-    pub keep_days: usize,             // 保持不下移天数
+    pub lookback_period: usize,    // 回溯期
+    pub multiplier: f64,           // 倍数
+    pub keep_days: usize,          // 保持不下移天数
 }
 
 impl Default for StopLossParams {

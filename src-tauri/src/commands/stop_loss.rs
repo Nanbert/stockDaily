@@ -5,6 +5,7 @@ use crate::services::stop_loss_service::StopLossParams;
 use crate::services::stock_data_service::get_historical_kline;
 use crate::utils::error::Result;
 use serde::Serialize;
+use serde_json::Value;
 use specta::Type;
 
 /// 算法元数据（返回给前端）
@@ -14,7 +15,7 @@ pub struct AlgorithmInfo {
     pub name: String,
     pub description: String,
     pub source: String,
-    pub default_params: StopLossParams,
+    pub default_params: Value,
 }
 
 /// 持仓止损建议
@@ -41,7 +42,7 @@ pub async fn get_stop_loss_algorithms() -> Result<Vec<AlgorithmInfo>> {
             name: algo.name().to_string(),
             description: algo.description().to_string(),
             source: algo.source().to_string(),
-            default_params: algo.default_params(),
+            default_params: serde_json::to_value(algo.default_params()).unwrap_or_default(),
         });
     }
 

@@ -31,6 +31,7 @@ import {
   CreateJournalDto,
   UpdateJournalDto,
   TradeSetForLink,
+  StockOption,
   getJournalTypeLabel,
   journalTypeOptions,
 } from '@/api'
@@ -53,6 +54,7 @@ export default function TradeJournalPage() {
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null)
   const [tradeSetsForLink, setTradeSetsForLink] = useState<TradeSetForLink[]>([])
   const [selectedTradeSetId, setSelectedTradeSetId] = useState<number | null>(null)
+  const [stockOptions, setStockOptions] = useState<StockOption[]>([])
   const [form] = Form.useForm()
 
   const loadTradeSetsForLink = async () => {
@@ -61,6 +63,15 @@ export default function TradeJournalPage() {
       setTradeSetsForLink(data || [])
     } catch (e) {
       console.error('加载可关联交易集失败:', e)
+    }
+  }
+
+  const loadStockOptions = async () => {
+    try {
+      const data = await journalApi.getAllStocks()
+      setStockOptions(data || [])
+    } catch (e) {
+      console.error('加载股票列表失败:', e)
     }
   }
 
@@ -108,6 +119,7 @@ export default function TradeJournalPage() {
       journalType: 'GENERAL',
     })
     loadTradeSetsForLink()
+    loadStockOptions()
     setIsModalOpen(true)
   }
 
@@ -129,6 +141,7 @@ export default function TradeJournalPage() {
       journalDate: dayjs(record.journalDate),
     })
     loadTradeSetsForLink()
+    loadStockOptions()
     setIsModalOpen(true)
   }
 
@@ -367,20 +380,37 @@ export default function TradeJournalPage() {
                 />
               </Form.Item>
             </Col>
-            <Col span={6}>
+            <Col span={12}>
               <Form.Item
-                name="stockCode"
-                label="股票代码"
+                label="关联股票"
               >
-                <Input placeholder="如: 000001" />
-              </Form.Item>
-            </Col>
-            <Col span={6}>
-              <Form.Item
-                name="stockName"
-                label="股票名称"
-              >
-                <Input placeholder="如: 平安银行" />
+                <Select
+                  allowClear
+                  showSearch
+                  placeholder="选择或输入股票"
+                  optionFilterProp="children"
+                  filterOption={(input, option) =>
+                    (option?.label ?? '').toLowerCase().includes(input.toLowerCase())
+                  }
+                  options={stockOptions.map(so => ({
+                    value: so.stockCode,
+                    label: `${so.stockName} (${so.stockCode})`,
+                    stockName: so.stockName,
+                  }))}
+                  onChange={(value, option: any) => {
+                    if (value && option) {
+                      form.setFieldsValue({
+                        stockCode: value,
+                        stockName: option.stockName,
+                      })
+                    } else {
+                      form.setFieldsValue({
+                        stockCode: undefined,
+                        stockName: undefined,
+                      })
+                    }
+                  }}
+                />
               </Form.Item>
             </Col>
           </Row>

@@ -38,7 +38,7 @@ export type StopLossResult = { date: string; current_low: number; prev_low: numb
 /**
  * 算法元数据（返回给前端）
  */
-export type AlgorithmInfo = { id: string; name: string; description: string; source: string; default_params: StopLossParams }
+export type AlgorithmInfo = { id: string; name: string; description: string; source: string; default_params: any }
 /**
  * 持仓止损建议
  */

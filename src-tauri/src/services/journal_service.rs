@@ -388,3 +388,25 @@ pub async fn get_all_tags(pool: &SqlitePool) -> Result<Vec<String>> {
 
     Ok(result)
 }
+
+/// 获取所有股票代码和名称（用于下拉选择）
+pub async fn get_all_stocks(pool: &SqlitePool) -> Result<Vec<crate::db::models::StockOption>> {
+    // 从多个表中合并去重获取所有股票
+    let stocks = sqlx::query_as(
+        r#"
+        SELECT DISTINCT stock_code, stock_name
+        FROM (
+            SELECT stock_code, stock_name FROM trades WHERE stock_code IS NOT NULL AND stock_code != ''
+            UNION
+            SELECT stock_code, stock_name FROM trade_sets WHERE stock_code IS NOT NULL AND stock_code != ''
+            UNION
+            SELECT stock_code, stock_name FROM trade_journals WHERE stock_code IS NOT NULL AND stock_code != ''
+        )
+        ORDER BY stock_code
+        "#
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(stocks)
+}

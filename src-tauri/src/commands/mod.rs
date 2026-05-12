@@ -7,3 +7,4 @@ pub mod stock_price;
 pub mod config;
 pub mod journal;
 pub mod stop_loss;
+pub mod screener;

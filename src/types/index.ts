@@ -2,8 +2,14 @@
 // 这些类型由 specta 在 Rust 编译时自动生成，保证前后端一致
 import * as bindings from './bindings'
 
+// 止损参数（手动定义，因包含 usize 类型无法自动导出）
+export interface StopLossParams {
+  lookback_period: number
+  multiplier: number
+  keep_days: number
+}
+
 // 从 bindings.ts 重新导出
-export type StopLossParams = bindings.StopLossParams
 export type AlgorithmInfo = bindings.AlgorithmInfo
 
 // 重新导出 bindings 中的类型
@@ -299,4 +305,52 @@ export interface StockPrice {
   low: number
   open: number
   previous_close: number
+}
+
+// ========== 策略选股系统 ==========
+
+export interface Watchlist {
+  id: number
+  stock_code: string
+  stock_name: string
+  added_reason?: string
+  added_at: string
+  notes?: string
+}
+
+export interface StrategyInfo {
+  id: string
+  name: string
+  description: string
+  category: 'trend' | 'reversal' | 'risk' | string
+}
+
+export interface StrategyStockResult {
+  stock_code: string
+  stock_name: string
+  weight: number
+  signal_type: 'BUY' | 'SELL' | 'HOLD'
+  signal_strength: number
+  momentum?: number
+  rsi?: number
+  volatility?: number
+}
+
+export interface StrategyResult {
+  strategy_name: string
+  selected_stocks: StrategyStockResult[]
+  execution_time: string
+  latest_data_date?: string | null
+}
+
+export interface StrategySignal {
+  id: number
+  strategy_name: string
+  stock_code: string
+  stock_name: string
+  signal_type: 'BUY' | 'SELL' | 'HOLD'
+  signal_strength?: number
+  weight?: number
+  generated_at: string
+  is_viewed: boolean
 }

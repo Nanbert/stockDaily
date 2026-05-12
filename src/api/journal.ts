@@ -84,6 +84,11 @@ export interface TradeSetForLink {
   operations: OperationForLink[]
 }
 
+export interface StockOption {
+  stockCode: string
+  stockName: string
+}
+
 export const journalTypeOptions = [
   { value: 'BUY_ANALYSIS', label: '买入分析' },
   { value: 'HOLD_OBSERVATION', label: '持仓观察' },
@@ -179,6 +184,11 @@ interface TradeSetForLinkSnake {
   start_date: string
   status: string
   operations: OperationForLinkSnake[]
+}
+
+interface StockOptionSnake {
+  stock_code: string
+  stock_name: string
 }
 
 // 转换函数
@@ -277,6 +287,13 @@ function convertTradeSetForLink(ts: TradeSetForLinkSnake): TradeSetForLink {
   }
 }
 
+function convertStockOption(so: StockOptionSnake): StockOption {
+  return {
+    stockCode: so.stock_code,
+    stockName: so.stock_name,
+  }
+}
+
 export const journalApi = {
   createJournal: async (dto: CreateJournalDto): Promise<TradeJournal> => {
     const result = await callApi<TradeJournalSnake>('create_journal', { dto: camelToSnakeCreate(dto) })
@@ -321,5 +338,11 @@ export const journalApi = {
   getTradeSetsForJournalLink: async (): Promise<TradeSetForLink[]> => {
     const result = await callApi<TradeSetForLinkSnake[]>('get_trade_sets_for_journal_link')
     return result.map(convertTradeSetForLink)
+  },
+
+  // 获取所有股票代码和名称（用于下拉选择）
+  getAllStocks: async (): Promise<StockOption[]> => {
+    const result = await callApi<StockOptionSnake[]>('get_all_stocks')
+    return result.map(convertStockOption)
   },
 }

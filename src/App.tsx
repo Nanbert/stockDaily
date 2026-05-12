@@ -13,6 +13,7 @@ import ClosedTradeList from '@/pages/ClosedTradeList'
 import ClosedTradeDetail from '@/pages/ClosedTradeDetail'
 import TradeJournal from '@/pages/TradeJournal'
 import StopLossLab from '@/pages/StopLossLab'
+import StrategyScreener from '@/pages/StrategyScreener'
 
 function App() {
   return (
@@ -30,6 +31,7 @@ function App() {
             <Route path="/signals" element={<SignalTracker />} />
             <Route path="/journal" element={<TradeJournal />} />
             <Route path="/stop-loss-lab" element={<StopLossLab />} />
+            <Route path="/strategy-screener" element={<StrategyScreener />} />
             <Route path="/settings" element={<Settings />} />
           </Routes>
         </Layout>

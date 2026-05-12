@@ -1,10 +1,16 @@
 use crate::db::models::{
-    CreateJournalDto, JournalQueryParams, OperationForLink, TradeJournal, TradeSetForLink,
-    UpdateJournalDto,
+    CreateJournalDto, JournalQueryParams, OperationForLink, StockOption, TradeJournal,
+    TradeSetForLink, UpdateJournalDto,
 };
 use crate::db::get_db_pool;
 use crate::services::journal_service;
 use crate::utils::error::Result;
+
+#[tauri::command]
+pub async fn get_all_stocks() -> Result<Vec<StockOption>> {
+    let pool = get_db_pool()?;
+    journal_service::get_all_stocks(pool).await
+}
 
 #[tauri::command]
 pub async fn create_journal(dto: CreateJournalDto) -> Result<TradeJournal> {

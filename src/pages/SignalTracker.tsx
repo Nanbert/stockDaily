@@ -939,7 +939,6 @@ export default function SignalTracker() {
             {/* 当前算法内容 */}
             <div style={{ marginTop: 16 }}>
                 {(() => {
-                  const algo = MARKET_ANALYSIS_ALGORITHMS.find(a => a.id === activeMarketTab)
                   const suggestion = getAlgorithmSuggestion(activeMarketTab)
                   const rules = getAlgorithmRules(activeMarketTab)
                   const isConfirmed = isAlgorithmConfirmed(activeMarketTab)

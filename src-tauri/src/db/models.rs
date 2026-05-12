@@ -559,6 +559,13 @@ pub struct TradeSetForLink {
     pub operations: Vec<OperationForLink>,
 }
 
+/// 股票选项（用于下拉选择）
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Type)]
+pub struct StockOption {
+    pub stock_code: String,
+    pub stock_name: String,
+}
+
 #[derive(Debug, Deserialize, Type)]
 pub struct JournalQueryParams {
     pub stock_code: Option<String>,
@@ -568,4 +575,49 @@ pub struct JournalQueryParams {
     pub end_date: Option<String>,
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+}
+
+// ========== 策略选股系统 ==========
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Type)]
+pub struct Watchlist {
+    pub id: i64,
+    pub stock_code: String,
+    pub stock_name: String,
+    pub added_reason: Option<String>,
+    pub added_at: String,
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Type)]
+pub struct StrategySignal {
+    pub id: i64,
+    pub strategy_name: String,
+    pub stock_code: String,
+    pub stock_name: String,
+    pub signal_type: String,
+    pub signal_strength: Option<f64>,
+    pub weight: Option<f64>,
+    pub generated_at: String,
+    pub is_viewed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StrategyStockResult {
+    pub stock_code: String,
+    pub stock_name: String,
+    pub weight: f64,
+    pub signal_type: String,
+    pub signal_strength: f64,
+    pub momentum: Option<f64>,
+    pub rsi: Option<f64>,
+    pub volatility: Option<f64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StrategyResult {
+    pub strategy_name: String,
+    pub selected_stocks: Vec<StrategyStockResult>,
+    pub execution_time: String,
+    pub latest_data_date: Option<String>,
 }
