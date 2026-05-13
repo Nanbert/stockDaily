@@ -95,3 +95,45 @@ pub async fn update_fee_config(pool: &SqlitePool, dto: UpdateFeeConfigDto) -> Re
 
     get_fee_config(pool).await
 }
+
+/// Read boolean value from system_config. Returns default if key doesn't exist.
+pub async fn get_bool_config(
+    pool: &SqlitePool,
+    key: &str,
+    default: bool,
+) -> Result<bool> {
+    let row: Option<(String,)> = sqlx::query_as(
+        "SELECT config_value FROM system_config WHERE config_key = ?",
+    )
+    .bind(key)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row
+        .map(|(v,)| v == "true")
+        .unwrap_or(default))
+}
+
+/// Write boolean value to system_config. Inserts if key doesn't exist.
+pub async fn set_bool_config(
+    pool: &SqlitePool,
+    key: &str,
+    value: bool,
+) -> Result<()> {
+    let v = if value { "true" } else { "false" };
+    let now = chrono::Utc::now().to_rfc3339();
+    sqlx::query(
+        r#"
+        INSERT INTO system_config (config_key, config_value, config_type, updated_at)
+        VALUES (?, ?, 'boolean', ?)
+        ON CONFLICT(config_key) DO UPDATE SET
+            config_value = excluded.config_value,
+            updated_at = excluded.updated_at
+        "#,
+    )
+    .bind(key)
+    .bind(v)
+    .bind(now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
