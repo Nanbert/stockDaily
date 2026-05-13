@@ -218,16 +218,43 @@ const InvestmentTree: React.FC<InvestmentTreeProps> = ({
     <span>🌳 {currentLevelName}</span>
   );
 
+  // 超过100分显示金色光环
+  const hasHalo = treeState && treeState.total_score > 100;
+
   const treeContent = (
-    <>
-      <style>{animationStyle}</style>
-      <div
-        style={{ display: 'inline-block', animation: animClass as any }}
-        onAnimationEnd={onAnimationEnd}
-      >
-        {renderTree()}
-      </div>
-    </>
+    <div style={{ position: 'relative', display: 'inline-block' }}>
+      {hasHalo && (
+        <>
+          <style>{`
+            @keyframes goldGlow {
+              0%, 100% { box-shadow: 0 0 5px 2px rgba(255, 215, 0, 0.4); }
+              50% { box-shadow: 0 0 12px 4px rgba(255, 215, 0, 0.7); }
+            }
+          `}</style>
+          <div
+            style={{
+              position: 'absolute',
+              top: -3,
+              left: -3,
+              right: -3,
+              bottom: -3,
+              borderRadius: '50%',
+              animation: 'goldGlow 2s ease-in-out infinite',
+              pointerEvents: 'none',
+            }}
+          />
+        </>
+      )}
+      <>
+        <style>{animationStyle}</style>
+        <div
+          style={{ display: 'inline-block', animation: animClass as any }}
+          onAnimationEnd={onAnimationEnd}
+        >
+          {renderTree()}
+        </div>
+      </>
+    </div>
   );
 
   if (showTooltip) {
