@@ -136,6 +136,7 @@ async fn main() {
 
             Ok(())
         })
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             commands::trade::create_trade,
             commands::trade::get_trades,

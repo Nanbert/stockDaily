@@ -10,7 +10,9 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@react-spring/web": "^10.0.3",
     "@tauri-apps/api": "^2.11.0",
+    "@tauri-apps/plugin-notification": "^2.3.3",
     "antd": "^5.12.2",
     "dayjs": "^1.11.10",
     "echarts": "^5.4.3",

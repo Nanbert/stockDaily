@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default-capabilities",
+  "description": "Default capabilities for the main window",
+  "windows": ["main"],
+  "permissions": [
+    "notification:default"
+  ]
+}
