@@ -1,6 +1,7 @@
 import { HashRouter as Router, Routes, Route } from 'react-router-dom'
 import { ConfigProvider } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
+import { useEffect } from 'react'
 import Layout from '@/components/layout'
 import Dashboard from '@/pages/Dashboard'
 import TradeList from '@/pages/TradeList'
@@ -14,8 +15,21 @@ import ClosedTradeDetail from '@/pages/ClosedTradeDetail'
 import TradeJournal from '@/pages/TradeJournal'
 import StopLossLab from '@/pages/StopLossLab'
 import StrategyScreener from '@/pages/StrategyScreener'
+import FarmPage from '@/pages/FarmPage'
+import TMonitorWidget from '@/components/TMonitorWidget'
+import { useGameSettings } from '@/store/gameSettingsStore'
 
 function App() {
+  const tBirdEnabled = useGameSettings(s => s.tBirdEnabled)
+  const settingsLoaded = useGameSettings(s => s.loaded)
+  const loadSettings = useGameSettings(s => s.load)
+
+  useEffect(() => {
+    if (!settingsLoaded) {
+      loadSettings()
+    }
+  }, [settingsLoaded, loadSettings])
+
   return (
     <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#1890ff' } }}>
       <Router>
@@ -32,9 +46,11 @@ function App() {
             <Route path="/journal" element={<TradeJournal />} />
             <Route path="/stop-loss-lab" element={<StopLossLab />} />
             <Route path="/strategy-screener" element={<StrategyScreener />} />
+            <Route path="/farm" element={<FarmPage />} />
             <Route path="/settings" element={<Settings />} />
           </Routes>
         </Layout>
+        {tBirdEnabled && <TMonitorWidget />}
       </Router>
     </ConfigProvider>
   )
