@@ -7,19 +7,6 @@ export interface PriceBar {
   close: number
 }
 
-export interface StopLossResult {
-  date: string
-  current_low: number
-  prev_low: number
-  penetration_points: number
-  penetration_flag: number
-  sum_penetration_10d: number
-  count_penetration_10d: number
-  avg_penetration: number
-  raw_stop_loss: number
-  final_stop_loss: number
-}
-
 export interface StopLossAnalysis {
   total_periods: number
   stop_loss_hits: number
@@ -70,19 +57,4 @@ export const stopLossApi = {
   }): Promise<PositionStopLossAdvice[]> => {
     return callApi('get_all_position_stop_loss', params || {})
   },
-
-  /**
-   * 计算单只股票的算法止损历史系列（用于图表展示）
-   */
-  calculateStopLossSeries: async (params: {
-    stock_code: string
-    algorithm_id: string
-    lookback_period?: number
-    multiplier?: number
-    keep_days?: number
-    days?: number
-  }): Promise<StopLossResult[]> => {
-    return callApi('calculate_stop_loss_series', params)
-  },
-
 }

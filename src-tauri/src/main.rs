@@ -77,11 +77,9 @@ async fn main() {
         ts += &typ::<TradeSetForLink>(&conf);
 
         // Stop loss 类型
-        use services::stop_loss_service::StopLossResult;
         use services::stop_loss_service::PriceBar;
         use commands::stop_loss::{PositionStopLossAdvice, AlgorithmInfo as StopLossAlgorithmInfo};
         ts += &typ::<PriceBar>(&conf);
-        ts += &typ::<StopLossResult>(&conf);
         ts += &typ::<StopLossAlgorithmInfo>(&conf);
         ts += &typ::<PositionStopLossAdvice>(&conf);
 
@@ -185,7 +183,6 @@ async fn main() {
             commands::journal::get_trade_sets_for_journal_link,
             commands::journal::get_all_stocks,
             commands::stop_loss::get_stop_loss_algorithms,
-            commands::stop_loss::calculate_stop_loss_series,
             commands::stop_loss::get_all_position_stop_loss,
             commands::screener::add_to_watchlist,
             commands::screener::remove_from_watchlist,

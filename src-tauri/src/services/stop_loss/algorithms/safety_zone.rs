@@ -2,7 +2,7 @@
 //! 来源：《走进我的交易室》- 亚历山大·埃尔德
 
 use crate::services::stop_loss::base::StopLossAlgorithm;
-use crate::services::stop_loss_service::{PriceBar, StopLossParams, StopLossResult};
+use crate::services::stop_loss_service::{PriceBar, StopLossParams};
 use crate::utils::error::Result;
 
 #[derive(Debug, Clone, Copy)]
@@ -67,79 +67,5 @@ impl StopLossAlgorithm for SafetyZoneStopLoss {
         let raw_stop_loss = prev_low - params.multiplier * avg_penetration;
 
         Ok(raw_stop_loss)
-    }
-
-    fn calculate_series(&self, price_bars: &[PriceBar], params: &StopLossParams) -> Result<Vec<StopLossResult>> {
-        if price_bars.len() < params.lookback_period + 1 {
-            return Ok(Vec::new());
-        }
-
-        let mut results = Vec::with_capacity(price_bars.len());
-
-        for i in 0..price_bars.len() {
-            let current = &price_bars[i];
-            let prev_low = if i > 0 { price_bars[i - 1].low } else { current.low };
-            let penetration_points = if i > 0 { (prev_low - current.low).max(0.0) } else { 0.0 };
-            let penetration_flag = if i > 0 && current.low < prev_low { 1 } else { 0 };
-
-            results.push(StopLossResult {
-                date: current.date.clone(),
-                current_low: current.low,
-                prev_low,
-                penetration_points,
-                penetration_flag,
-                sum_penetration_10d: 0.0,
-                count_penetration_10d: 0,
-                avg_penetration: 0.0,
-                raw_stop_loss: 0.0,
-                final_stop_loss: 0.0,
-            });
-        }
-
-        for i in params.lookback_period - 1..results.len() {
-            let start_idx = i - params.lookback_period + 1;
-            let mut sum_pen = 0.0;
-            let mut count_pen = 0;
-
-            for j in start_idx..=i {
-                sum_pen += results[j].penetration_points;
-                count_pen += results[j].penetration_flag;
-            }
-
-            results[i].sum_penetration_10d = sum_pen;
-            results[i].count_penetration_10d = count_pen;
-            results[i].avg_penetration = if count_pen > 0 { sum_pen / count_pen as f64 } else { 0.0 };
-        }
-
-        // 步骤7：计算原始止损价 J列 = 前一日低点 - 倍数 × 前一日下穿均值
-        for i in params.lookback_period..results.len() {
-            let prev_idx = i - 1;
-            let prev_avg = results[prev_idx].avg_penetration;
-            let prev_low = results[prev_idx].current_low;
-
-            results[i].raw_stop_loss = prev_low - params.multiplier * prev_avg;
-            results[i].final_stop_loss = results[i].raw_stop_loss;
-        }
-
-        // 步骤8：棘轮逻辑 - 保证N天不下移
-        // 原文第8步：K16 = MAX(J14:J16) - 取keep_days天滑动窗口内的最高止损位
-        if params.keep_days > 0 {
-            for i in params.lookback_period..results.len() {
-                let start_idx = if i >= params.keep_days {
-                    i - params.keep_days + 1
-                } else {
-                    params.lookback_period
-                };
-                let mut max_stop = 0.0;
-                for j in start_idx..=i {
-                    if results[j].raw_stop_loss > max_stop {
-                        max_stop = results[j].raw_stop_loss;
-                    }
-                }
-                results[i].final_stop_loss = max_stop;
-            }
-        }
-
-        Ok(results)
     }
 }

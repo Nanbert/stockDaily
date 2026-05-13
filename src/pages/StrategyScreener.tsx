@@ -260,6 +260,21 @@ export default function StrategyScreener() {
     }
   }
 
+  // 信号类型排序权重：BUY > HOLD/其他 > SELL
+  const signalSortWeight = (signalType: string) => {
+    if (signalType === 'BUY') return 2
+    if (signalType === 'SELL') return 0
+    return 1
+  }
+
+  // 关键指标排序值（按当前策略提取对应数值字段）
+  const indicatorSortValue = (record: StrategyStockResult): number | null => {
+    if (currentStrategy === 'momentum') return record.momentum ?? null
+    if (currentStrategy === 'mean_reversion') return record.rsi ?? null
+    if (currentStrategy === 'low_volatility') return record.volatility ?? null
+    return null
+  }
+
   // 策略结果列
   const resultColumns = [
     {
@@ -267,12 +282,16 @@ export default function StrategyScreener() {
       dataIndex: 'stock_code',
       key: 'stock_code',
       width: 100,
+      sorter: (a: StrategyStockResult, b: StrategyStockResult) =>
+        a.stock_code.localeCompare(b.stock_code),
     },
     {
       title: '股票名称',
       dataIndex: 'stock_name',
       key: 'stock_name',
       width: 120,
+      sorter: (a: StrategyStockResult, b: StrategyStockResult) =>
+        a.stock_name.localeCompare(b.stock_name, 'zh-CN'),
     },
     {
       title: '信号',
@@ -280,6 +299,8 @@ export default function StrategyScreener() {
       key: 'signal_type',
       width: 80,
       render: (signalType: string) => getSignalTag(signalType),
+      sorter: (a: StrategyStockResult, b: StrategyStockResult) =>
+        signalSortWeight(a.signal_type) - signalSortWeight(b.signal_type),
     },
     {
       title: '信号强度',
@@ -294,6 +315,9 @@ export default function StrategyScreener() {
           strokeColor={strength > 0.7 ? '#52c41a' : strength > 0.4 ? '#faad14' : '#d9d9d9'}
         />
       ),
+      sorter: (a: StrategyStockResult, b: StrategyStockResult) =>
+        a.signal_strength - b.signal_strength,
+      defaultSortOrder: 'descend' as const,
     },
     {
       title: '建议权重',
@@ -301,6 +325,7 @@ export default function StrategyScreener() {
       key: 'weight',
       width: 100,
       render: (weight: number) => weight > 0 ? `${(weight * 100).toFixed(1)}%` : '-',
+      sorter: (a: StrategyStockResult, b: StrategyStockResult) => a.weight - b.weight,
     },
     {
       title: '关键指标',
@@ -318,6 +343,14 @@ export default function StrategyScreener() {
           return `年化波动: ${(record.volatility * 100).toFixed(1)}%`
         }
         return '-'
+      },
+      sorter: (a: StrategyStockResult, b: StrategyStockResult) => {
+        const va = indicatorSortValue(a)
+        const vb = indicatorSortValue(b)
+        if (va == null && vb == null) return 0
+        if (va == null) return -1
+        if (vb == null) return 1
+        return va - vb
       },
     },
   ]

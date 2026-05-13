@@ -15,7 +15,7 @@ import {
   FundProjectionScreenOutlined,
   GoldOutlined,
 } from '@ant-design/icons'
-import { stockPriceApi, positionApi, tradeSetApi } from '@/api'
+import { stockPriceApi, positionApi, tradeSetApi, stopLossApi } from '@/api'
 import dayjs from 'dayjs'
 
 const { Sider, Content } = Layout
@@ -37,6 +37,7 @@ export default function AppLayout({ children }: Props) {
   const [positions, setPositions] = useState<PositionInfo[]>([])
   const [currentTime, setCurrentTime] = useState(dayjs())
   const [pendingCount, setPendingCount] = useState(0)
+  const [stopLossTriggeredCount, setStopLossTriggeredCount] = useState(0)
   const navigate = useNavigate()
   const location = useLocation()
   const {
@@ -65,6 +66,38 @@ export default function AppLayout({ children }: Props) {
 
   useEffect(() => {
     loadPositions()
+  }, [])
+
+  // 加载止损触发数量（用默认安全区算法，与止损监控页默认一致）
+  const loadStopLossTriggered = async () => {
+    try {
+      const advices = await stopLossApi.getAllPositionStopLoss({ algorithm: 'safety_zone' })
+      const count = (advices || []).filter(a => a.is_triggered).length
+      setStopLossTriggeredCount(count)
+    } catch (e) {
+      console.error('加载止损触发状态失败:', e)
+    }
+  }
+
+  // 止损告警轮询：交易时间内每 10 分钟刷新；页面回到可见时立即刷新；价格手动刷新后也会重算
+  useEffect(() => {
+    loadStopLossTriggered()
+
+    const timer = setInterval(() => {
+      if (isTradingHours()) loadStopLossTriggered()
+    }, 600000)
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        loadStopLossTriggered()
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
   }, [])
 
   // 判断是否在交易时间内（9:30 - 15:00）
@@ -124,6 +157,7 @@ export default function AppLayout({ children }: Props) {
     try {
       const count = await stockPriceApi.refreshAllPrices()
       await loadPositions()
+      await loadStopLossTriggered()
       message.success(`已刷新 ${count} 只股票的最新价格`)
     } catch (e: any) {
       message.error('刷新价格失败: ' + e)
@@ -146,8 +180,20 @@ export default function AppLayout({ children }: Props) {
     },
     {
       key: '/positions',
-      icon: <SafetyOutlined />,
-      label: '止损监控',
+      icon: stopLossTriggeredCount > 0 ? (
+        <Badge dot offset={[-2, 2]}>
+          <SafetyOutlined style={{ color: '#ff4d4f' }} />
+        </Badge>
+      ) : (
+        <SafetyOutlined />
+      ),
+      label: (
+        <Badge count={stopLossTriggeredCount} size="small" offset={[6, 0]}>
+          <span style={{ color: location.pathname === '/positions' ? '#fff' : 'rgba(255,255,255,0.65)' }}>
+            止损监控
+          </span>
+        </Badge>
+      ),
     },
     {
       key: '/closed-trades',
@@ -177,11 +223,6 @@ export default function AppLayout({ children }: Props) {
       key: '/journal',
       icon: <FileTextOutlined />,
       label: '交易日志',
-    },
-    {
-      key: '/stop-loss-lab',
-      icon: <BarChartOutlined />,
-      label: '算法实验室',
     },
     {
       key: '/strategy-screener',

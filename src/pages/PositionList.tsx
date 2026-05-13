@@ -13,8 +13,6 @@ const { Title, Paragraph, Text } = Typography
 // 算法颜色映射
 const algoColors: Record<string, string> = {
   safety_zone: '#52c41a',
-  atr: '#1890ff',
-  moving_average: '#faad14',
   chandelier: '#722ed1',
 }
 

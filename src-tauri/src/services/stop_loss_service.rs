@@ -28,19 +28,3 @@ impl Default for StopLossParams {
         }
     }
 }
-
-/// 止损计算结果
-#[derive(Debug, Clone, Serialize, Deserialize, Type)]
-pub struct StopLossResult {
-    pub date: String,
-    pub current_low: f64,                // 当日最低价(C列)
-    pub prev_low: f64,                   // 前一日最低价
-    pub penetration_points: f64,         // 下穿点数(E列): max(prev_low - current_low, 0)
-    pub penetration_flag: i32,           // 穿透标记(G列): 1=下穿, 0=未下穿
-    pub sum_penetration_10d: f64,        // 10天下穿点数总和(F列)
-    pub count_penetration_10d: i32,      // 10天下穿次数(H列)
-    pub avg_penetration: f64,            // 下穿点数均值(I列): sum / count
-    pub raw_stop_loss: f64,              // 原始止损位(J列): 前一日低点 - 2*下穿均值
-    pub final_stop_loss: f64,            // 最终止损位(K列): 保证3天不下移
-}
-

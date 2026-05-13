@@ -13,7 +13,6 @@ import Settings from '@/pages/Settings'
 import ClosedTradeList from '@/pages/ClosedTradeList'
 import ClosedTradeDetail from '@/pages/ClosedTradeDetail'
 import TradeJournal from '@/pages/TradeJournal'
-import StopLossLab from '@/pages/StopLossLab'
 import StrategyScreener from '@/pages/StrategyScreener'
 import FarmPage from '@/pages/FarmPage'
 import TMonitorWidget from '@/components/TMonitorWidget'
@@ -44,7 +43,6 @@ function App() {
             <Route path="/t-analysis" element={<TAnalysis />} />
             <Route path="/signals" element={<SignalTracker />} />
             <Route path="/journal" element={<TradeJournal />} />
-            <Route path="/stop-loss-lab" element={<StopLossLab />} />
             <Route path="/strategy-screener" element={<StrategyScreener />} />
             <Route path="/farm" element={<FarmPage />} />
             <Route path="/settings" element={<Settings />} />

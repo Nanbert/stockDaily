@@ -49,28 +49,6 @@ pub async fn get_stop_loss_algorithms() -> Result<Vec<AlgorithmInfo>> {
     Ok(result)
 }
 
-/// 计算单个算法的完整历史系列（用于图表展示）
-#[tauri::command]
-pub async fn calculate_stop_loss_series(
-    stock_code: String,
-    algorithm_id: String,
-    lookback_period: Option<usize>,
-    multiplier: Option<f64>,
-    keep_days: Option<usize>,
-    days: Option<u32>,
-) -> Result<Vec<crate::services::stop_loss_service::StopLossResult>> {
-    let algo = get_algorithm(&algorithm_id).ok_or_else(|| format!("未知算法: {}", algorithm_id))?;
-    let prices = get_historical_kline(&stock_code, days.unwrap_or(60)).await?;
-
-    let params = StopLossParams {
-        lookback_period: lookback_period.unwrap_or_else(|| algo.default_params().lookback_period),
-        multiplier: multiplier.unwrap_or_else(|| algo.default_params().multiplier),
-        keep_days: keep_days.unwrap_or_else(|| algo.default_params().keep_days),
-    };
-
-    algo.calculate_series(&prices, &params)
-}
-
 /// 计算持仓止损建议
 #[tauri::command]
 pub async fn get_all_position_stop_loss(

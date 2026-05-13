@@ -25,7 +25,6 @@ export type CreateTradeSetDto = bindings.CreateTradeSetDto
 export type FeeConfig = bindings.FeeConfig
 export type UpdateFeeConfigDto = bindings.UpdateFeeConfigDto
 export type PriceBar = bindings.PriceBar
-export type StopLossResult = bindings.StopLossResult
 export type PositionStopLossAdvice = bindings.PositionStopLossAdvice
 export type SignalCount = bindings.SignalCount
 export type IndicatorStatistics = bindings.IndicatorStatistics

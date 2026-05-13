@@ -10,7 +10,7 @@
 //! 5. 波动率上升时止损自动放宽，波动率下降时止损自动收紧
 
 use crate::services::stop_loss::base::StopLossAlgorithm;
-use crate::services::stop_loss_service::{PriceBar, StopLossParams, StopLossResult};
+use crate::services::stop_loss_service::{PriceBar, StopLossParams};
 use crate::utils::error::Result;
 
 #[derive(Debug, Clone, Copy)]
@@ -86,40 +86,5 @@ impl StopLossAlgorithm for ChandelierStopLoss {
         let atr = self.calculate_atr(price_bars, params.lookback_period);
 
         Ok(highest_high - params.multiplier * atr)
-    }
-
-    fn calculate_series(&self, price_bars: &[PriceBar], params: &StopLossParams) -> Result<Vec<StopLossResult>> {
-        let mut results = Vec::with_capacity(price_bars.len());
-        let mut highest_stop_loss = 0.0;
-
-        for i in 0..price_bars.len() {
-            // 关键修正：计算第 i 天的止损价时，只用 0..i 的数据（到前一交易日为止，不含当天）
-            // 这样计算出来的止损价在当天是固定的，不会随着当天价格波动而变化
-            let historical_data = &price_bars[0..i];
-            let raw_stop_loss = self.calculate(historical_data, params)?;
-
-            // 吊灯止损核心特性：只上移不下移
-            let final_stop_loss = if raw_stop_loss > highest_stop_loss {
-                highest_stop_loss = raw_stop_loss;
-                raw_stop_loss
-            } else {
-                highest_stop_loss
-            };
-
-            results.push(StopLossResult {
-                date: price_bars[i].date.clone(),
-                current_low: price_bars[i].low,  // 用当天最低价来判断是否触发止损
-                prev_low: if i > 0 { price_bars[i - 1].low } else { price_bars[i].low },
-                penetration_points: 0.0,
-                penetration_flag: 0,
-                sum_penetration_10d: 0.0,
-                count_penetration_10d: 0,
-                avg_penetration: 0.0,
-                raw_stop_loss,
-                final_stop_loss,
-            });
-        }
-
-        Ok(results)
     }
 }
