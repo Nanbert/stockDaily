@@ -202,6 +202,8 @@ async fn main() {
             commands::game::get_all_regrets,
             commands::game::check_t_reminder,
             commands::game::recalculate_all_badges_progress,
+            commands::game::get_newly_unlocked_badges,
+            commands::game::mark_badges_celebrated,
             commands::t_monitor::t_monitor_start,
             commands::t_monitor::t_monitor_stop,
             commands::t_monitor::t_monitor_refresh_prices,

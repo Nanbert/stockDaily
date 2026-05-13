@@ -3,6 +3,7 @@ import { Card, Row, Col, Progress, Space, Tag, Button, Tooltip, Modal } from 'an
 import { TrophyOutlined, ThunderboltOutlined, ClockCircleOutlined, StarOutlined } from '@ant-design/icons';
 import InvestmentTreeLarge from '@/components/game/InvestmentTreeLarge';
 import RegretHistoryTable from '@/components/game/RegretHistoryTable';
+import BadgeUnlockModal from '@/components/game/BadgeUnlockModal';
 import { positionApi, gameApi } from '@/api';
 import type { Position } from '@/types';
 
@@ -536,6 +537,9 @@ export default function FarmPage() {
           ))}
         </Row>
       </Modal>
+
+      {/* 徽章解锁弹窗 */}
+      <BadgeUnlockModal />
     </div>
   );
 }

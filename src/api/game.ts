@@ -157,6 +157,14 @@ export const gameApi = {
   recalculateAllBadgesProgress: (): Promise<void> =>
     callApi('recalculate_all_badges_progress'),
 
+  /** 获取已解锁但还未庆祝的徽章 */
+  getNewlyUnlockedBadges: (): Promise<Badge[]> =>
+    callApi('get_newly_unlocked_badges'),
+
+  /** 标记徽章为已庆祝 */
+  markBadgesCelebrated: (ids: number[]): Promise<void> =>
+    callApi('mark_badges_celebrated', { ids }),
+
   /** 开始监控做T */
   tMonitorStart: (data: {
     stockCode: string

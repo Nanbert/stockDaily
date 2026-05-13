@@ -621,3 +621,51 @@ pub struct StrategyResult {
     pub execution_time: String,
     pub latest_data_date: Option<String>,
 }
+
+// ========== 游戏化系统模型 ==========
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Type)]
+pub struct Badge {
+    pub id: i64,
+    pub badge_key: String,
+    pub badge_name: String,
+    pub category: String,
+    pub rarity: String,
+    pub is_seasonal: bool,
+    pub season: Option<String>,
+    pub unlocked_at: Option<String>,
+    pub progress: f64,
+    pub is_unlocked: bool,
+    pub is_celebrated: bool,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Type)]
+pub struct TRegret {
+    pub id: i64,
+    pub stock_code: String,
+    pub stock_name: String,
+    pub position_id: Option<i64>,
+    pub peak_profit: f64,
+    pub peak_profit_rate: f64,
+    pub final_profit: f64,
+    pub regret_amount: f64,
+    pub peak_time: String,
+    pub sell_time: String,
+    pub hold_duration_minutes: Option<i64>,
+    pub notes: Option<String>,
+    pub created_at: String,
+}
+
+/// 投资树状态 DTO
+#[derive(Debug, Clone, Serialize, Deserialize, Type)]
+pub struct TreeState {
+    pub tree_level: i32,
+    pub total_score: f64,
+    pub profit_score: f64,
+    pub t_score: f64,
+    pub time_score: f64,
+    pub hold_days: i64,
+    pub t_success_count: i64,
+    pub profit_rate: f64,
+}
