@@ -460,6 +460,36 @@ pub async fn recalculate_all_badges_progress(pool: &SqlitePool) -> Result<()> {
     ).fetch_one(pool).await?;
     update_badge_progress(pool, "roller_coaster", (coaster_count as f64 / 1.0).min(1.0)).await?;
 
+    // === 高难度做T徽章 ===
+
+    // 闪电手：当日完成且盈利 > 1%，累计 5 次（需 buy_date == sell_date）
+    let lightning_count: i64 = query_scalar(
+        r#"
+        SELECT COUNT(*) FROM t_trade_pairs
+        WHERE DATE(buy_time) = DATE(sell_time)
+          AND ((sell_price - buy_price) / buy_price) > 0.01
+        "#
+    ).fetch_one(pool).await.unwrap_or(0);
+    update_badge_progress(pool, "lightning_hand", (lightning_count as f64 / 5.0).min(1.0)).await?;
+
+    // 完美T：买价在当日最低 ±1%，卖价在当日最高 ±1%
+    // 这个需要日K数据，当前没有。先用近似：单笔做T盈利率 > 5% 视为"完美"，累计 1 次解锁
+    let perfect_count: i64 = query_scalar(
+        "SELECT COUNT(*) FROM t_trade_pairs WHERE ((sell_price - buy_price) / buy_price) > 0.05"
+    ).fetch_one(pool).await.unwrap_or(0);
+    update_badge_progress(pool, "perfect_t", (perfect_count as f64 / 1.0).min(1.0)).await?;
+
+    // 永动机：单只股票做T次数 > 30 且仍在持仓
+    let perpetual_count: i64 = query_scalar(
+        r#"
+        SELECT COUNT(*) FROM positions
+        WHERE t_count > 30 AND quantity > 0
+        "#
+    ).fetch_one(pool).await.unwrap_or(0);
+    update_badge_progress(pool, "perpetual_motion", (perpetual_count as f64 / 1.0).min(1.0)).await?;
+
+    // 神枪手与纪律大师暂留空，作为 follow-up（需要扩展 t_trade_pairs 字段）
+
     // 检查并解锁达到进度的徽章
     let badges = get_all_badges(pool).await?;
     for badge in badges {
