@@ -30,7 +30,6 @@ export type UpdateFeeConfigDto = { commission_rate: number; stamp_tax_rate: numb
  * 价格K线数据
  */
 export type PriceBar = { date: string; high: number; low: number; close: number; volume: number }
-
 /**
  * 止损计算结果
  */

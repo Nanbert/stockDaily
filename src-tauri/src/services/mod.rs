@@ -9,5 +9,7 @@ pub mod stop_loss_service;
 pub mod stock_data_service;
 pub mod price_cache_service;
 pub mod technical_indicators;
+pub mod game_service;
+pub mod t_monitor;
 
 pub mod stop_loss;

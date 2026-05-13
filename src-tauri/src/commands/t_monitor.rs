@@ -1,7 +1,7 @@
 //! T 仔盯盘 Tauri 命令
 
 use crate::services::t_monitor::{T_MONITOR, TMonitorType, TMonitorSignal, TMonitorState, ConfirmSellResult};
-use crate::services::stock_data_service::get_historical_kline;
+use crate::services::stock_data_service::{get_historical_kline, fetch_latest_price};
 use crate::utils::error::Result;
 
 /// 开始监控一只股票
@@ -11,6 +11,7 @@ pub async fn t_monitor_start(
     stock_name: String,
     monitor_type: TMonitorType,
     buy_price: Option<f64>,
+    buy_quantity: Option<i32>,
 ) -> Result<()> {
     // 获取 40 根日线作为基线（异步操作，不持有锁）
     let price_bars = get_historical_kline(&stock_code, 40).await?;
@@ -18,7 +19,7 @@ pub async fn t_monitor_start(
     // 获取锁并启动监控（同步操作）
     {
         let mut service = T_MONITOR.lock().map_err(|e| format!("获取锁失败: {}", e))?;
-        service.start_monitoring_sync(&stock_code, &stock_name, monitor_type, buy_price, price_bars);
+        service.start_monitoring_sync(&stock_code, &stock_name, monitor_type, buy_price, buy_quantity, price_bars);
     }
 
     // 立即刷新一次价格
@@ -48,10 +49,9 @@ pub async fn t_monitor_refresh_prices() -> Result<Vec<TMonitorSignal>> {
 
     // 刷新每只股票的价格
     for state in stocks {
-        // 获取最新价格
-        match get_historical_kline(&state.stock_code, 1).await {
-            Ok(bars) if !bars.is_empty() => {
-                let price = bars[0].close;
+        // 使用实时接口获取最新价格
+        match fetch_latest_price(&state.stock_code).await {
+            Ok(price) if price > 0.0 => {
                 let mut service = T_MONITOR.lock().map_err(|e| format!("获取锁失败: {}", e))?;
                 if let Some(signal) = service.update_price(&state.stock_code, price) {
                     new_signals.push(signal);

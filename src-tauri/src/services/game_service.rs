@@ -188,7 +188,7 @@ pub async fn get_all_badges(pool: &SqlitePool) -> Result<Vec<Badge>> {
         r#"
         SELECT id, badge_key, badge_name, category, rarity,
                is_seasonal, season, unlocked_at, progress, is_unlocked,
-               created_at
+               is_celebrated, created_at
         FROM badges
         ORDER BY category, rarity DESC
         "#,

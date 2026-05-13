@@ -78,6 +78,7 @@ export interface TMonitorState {
   stock_name: string
   monitor_type: TMonitorType
   buy_price: number | null
+  buy_quantity: number | null
   buy_time: string | null
   current_price: number
   peak_price: number
@@ -171,6 +172,7 @@ export const gameApi = {
     stockName: string
     monitorType: TMonitorType
     buyPrice?: number
+    buyQuantity?: number
   }): Promise<void> =>
     callApi('t_monitor_start', data),
 

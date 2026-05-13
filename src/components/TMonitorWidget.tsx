@@ -111,7 +111,21 @@ export default function TMonitorWidget() {
     }
   }
 
-  // 定时刷新价格
+  // 初始加载监控状态（用于 T 仔图标动画切换）
+  // 慢轮询：即使面板关闭，也定期检查监控状态以更新图标动画
+  useEffect(() => {
+    gameApi.tMonitorGetMonitoringStocks().then(setMonitoringStocks)
+
+    const slowTimer = setInterval(() => {
+      if (!isOpen) {
+        gameApi.tMonitorGetMonitoringStocks().then(setMonitoringStocks)
+      }
+    }, 3000) // 每3秒检查一次
+
+    return () => clearInterval(slowTimer)
+  }, [isOpen])
+
+  // 定时刷新价格（面板打开时）
   useEffect(() => {
     if (!isOpen) return
 
@@ -142,7 +156,7 @@ export default function TMonitorWidget() {
     }, REFRESH_INTERVAL)
 
     return () => clearInterval(timer)
-  }, [isOpen])
+  }, [isOpen, notify])
 
   // 鼠标拖动
   const handleMouseDown = (e: React.MouseEvent) => {
@@ -171,9 +185,10 @@ export default function TMonitorWidget() {
     if (!isDragging) return
     const newX = e.clientX - dragStartRef.current.x
     const newY = e.clientY - dragStartRef.current.y
-    // 限制范围，不要拖出屏幕太多
-    const clampedX = Math.max(-20, Math.min(newX, window.innerWidth + 20))
-    const clampedY = Math.max(-20, Math.min(newY, window.innerHeight + 20))
+    // 限制范围，保持至少 30px 可见，避免完全拖出屏幕
+    // 右边界额外增加 40px 保护，避免与滚动条冲突
+    const clampedX = Math.max(-26, Math.min(newX, window.innerWidth - 70))
+    const clampedY = Math.max(-26, Math.min(newY, window.innerHeight - 30))
     setPosition({ x: clampedX, y: clampedY })
   }, [isDragging])
 
@@ -194,6 +209,32 @@ export default function TMonitorWidget() {
     if (!isDragging) {
       setIsOpen(true)
     }
+  }
+
+  // 智能计算面板展开位置，避免超出屏幕边界
+  const getPanelPosition = () => {
+    const PANEL_WIDTH = 320
+    const PANEL_HEIGHT = 520
+    const PADDING = 10
+
+    let left = position.x
+    let top = position.y
+
+    // 水平方向：如果右边空间不够，改为向左展开
+    if (position.x + PANEL_WIDTH + PADDING > window.innerWidth) {
+      left = position.x + 56 - PANEL_WIDTH // 从图标右侧向左展开
+    }
+
+    // 垂直方向：如果下方空间不够，改为向上展开
+    if (position.y + PANEL_HEIGHT + PADDING > window.innerHeight) {
+      top = position.y + 56 - PANEL_HEIGHT // 从图标底部向上展开
+    }
+
+    // 边界保护：确保面板不会超出左/上边界
+    left = Math.max(PADDING, left)
+    top = Math.max(PADDING, top)
+
+    return { left, top }
   }
 
   // 全局事件监听
@@ -311,6 +352,7 @@ export default function TMonitorWidget() {
               size={56}
               animated={!isDragging}
               edgeMode={isHovering || isDragging ? 'none' : edgeMode}
+              isMonitoring={monitoringStocks.length > 0}
             />
           </Tooltip>
         </Badge>
@@ -319,12 +361,13 @@ export default function TMonitorWidget() {
   }
 
   // 展开面板
+  const panelPos = getPanelPosition()
   return (
     <div
       style={{
         position: 'fixed',
-        left: position.x,
-        top: position.y,
+        left: panelPos.left,
+        top: panelPos.top,
         zIndex: 9999,
         width: 320,
         cursor: isDragging ? 'grabbing' : 'grab',
@@ -337,7 +380,7 @@ export default function TMonitorWidget() {
         title={
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <TMonitorIcon size={28} animated={false} edgeMode="none" />
+              <TMonitorIcon size={28} animated={false} edgeMode="none" isMonitoring={monitoringStocks.length > 0} />
               <span style={{ fontWeight: 500 }}>T 仔盯盘</span>
             </div>
             <Button
@@ -401,10 +444,17 @@ export default function TMonitorWidget() {
                   <div style={{
                     color: stock.profit_percent >= 0 ? '#52c41a' : '#ff4d4f',
                     fontWeight: 500,
+                    fontSize: 14,
+                  }}>
+                    {stock.profit_percent >= 0 ? '+' : ''}¥{stock.profit_amount.toFixed(0)}
+                  </div>
+                  <div style={{
+                    color: stock.profit_percent >= 0 ? '#52c41a' : '#ff4d4f',
+                    fontSize: 11,
                   }}>
                     {stock.profit_percent >= 0 ? '+' : ''}{stock.profit_percent.toFixed(2)}%
                   </div>
-                  <div style={{ fontSize: 11, color: '#666' }}>
+                  <div style={{ fontSize: 10, color: '#999' }}>
                     ¥{stock.current_price.toFixed(2)}
                   </div>
                 </div>

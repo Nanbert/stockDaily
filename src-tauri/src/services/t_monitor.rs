@@ -71,6 +71,7 @@ pub struct TMonitorState {
     pub monitor_type: TMonitorType,
     // 价格相关
     pub buy_price: Option<f64>,     // 买入价（用户确认后设置）
+    pub buy_quantity: Option<i32>,  // 买入数量
     pub buy_time: Option<String>,
     pub current_price: f64,
     pub peak_price: f64,            // 持有期间最高价
@@ -156,6 +157,7 @@ impl TMonitorService {
         stock_name: &str,
         monitor_type: TMonitorType,
         buy_price: Option<f64>,
+        buy_quantity: Option<i32>,
         price_bars: Vec<PriceBar>,
     ) {
         let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
@@ -186,6 +188,7 @@ impl TMonitorService {
             stock_name: stock_name.to_string(),
             monitor_type,
             buy_price,
+            buy_quantity,
             buy_time: buy_price.map(|_| now.clone()),
             current_price: buy_price.unwrap_or(0.0),
             peak_price: buy_price.unwrap_or(0.0),
@@ -286,7 +289,8 @@ impl TMonitorService {
 
             // 计算浮盈
             if let Some(buy_price) = state.buy_price {
-                state.profit_amount = (price - buy_price) * 100.0; // 假设100股
+                let quantity = state.buy_quantity.unwrap_or(100) as f64;
+                state.profit_amount = (price - buy_price) * quantity;
                 state.profit_percent = (price - buy_price) / buy_price * 100.0;
 
                 // 计算回撤

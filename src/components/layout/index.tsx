@@ -13,6 +13,7 @@ import {
   SafetyOutlined,
   ReloadOutlined,
   FundProjectionScreenOutlined,
+  GoldOutlined,
 } from '@ant-design/icons'
 import { stockPriceApi, positionApi, tradeSetApi } from '@/api'
 import dayjs from 'dayjs'
@@ -186,6 +187,11 @@ export default function AppLayout({ children }: Props) {
       key: '/strategy-screener',
       icon: <FundProjectionScreenOutlined />,
       label: '策略选股',
+    },
+    {
+      key: '/farm',
+      icon: <GoldOutlined />,
+      label: '🌳 投资农场',
     },
     {
       key: '/settings',

@@ -1,4 +1,4 @@
-import { Card, Row, Col, Statistic, Spin, Divider } from 'antd'
+import { Card, Row, Col, Statistic, Spin, Divider, Switch, Space, Typography, Button, Popconfirm, Modal, Form, InputNumber, message } from 'antd'
 import {
   ArrowUpOutlined,
   DollarOutlined,
@@ -7,11 +7,16 @@ import {
   FireOutlined,
   FundOutlined,
   ClockCircleOutlined,
+  SettingOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons'
 import { useState, useEffect } from 'react'
-import { statsApi, positionApi, tradeSetApi } from '@/api'
+import { statsApi, positionApi, tradeSetApi, TreeState, gameApi, TMonitorType } from '@/api'
 import type { BasicStats, Position } from '@/types'
 import type { PositionDashboardStats } from '@/api/tradeSet'
+import InvestmentTree from '@/components/game/InvestmentTree'
+
+const { Text } = Typography
 
 interface StockDashboardData {
   tradeSetId: number
@@ -21,11 +26,63 @@ interface StockDashboardData {
   stats: PositionDashboardStats | null
 }
 
+// 计算投资树等级
+const calculateTreeLevel = (position: Position): { level: number; state: TreeState } => {
+  const profitRate = position.current_price
+    ? (position.current_price - position.avg_cost) / position.avg_cost
+    : 0
+
+  // 计算各项得分 (和后端逻辑一致)
+  const profitScore = Math.min(Math.max(profitRate * 5 * 100, 0), 100)
+  const tScore = Math.min(position.t_success_count * 6.67, 100)
+
+  // 计算持仓天数
+  let holdDays = 0
+  if (position.first_buy_date) {
+    const start = new Date(position.first_buy_date)
+    const now = new Date()
+    holdDays = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
+  }
+  const timeScore = Math.min(holdDays * 1.33, 100)
+
+  const totalScore = profitScore * 0.5 + tScore * 0.3 + timeScore * 0.2
+
+  let level = 1
+  if (totalScore > 20) level = 2
+  if (totalScore > 40) level = 3
+  if (totalScore > 60) level = 4
+  if (totalScore > 80) level = 5
+
+  return {
+    level,
+    state: {
+      tree_level: level,
+      total_score: totalScore,
+      profit_score: profitScore,
+      t_score: tScore,
+      time_score: timeScore,
+      hold_days: holdDays,
+      t_success_count: position.t_success_count,
+      profit_rate: profitRate,
+    },
+  }
+}
+
 export default function Dashboard() {
   const [stats, setStats] = useState<BasicStats | null>(null)
   const [positions, setPositions] = useState<Position[]>([])
   const [stockDashboards, setStockDashboards] = useState<StockDashboardData[]>([])
   const [loading, setLoading] = useState(true)
+  const [gameEnabled, setGameEnabled] = useState(false)
+  const [monitoringCodes, setMonitoringCodes] = useState<Set<string>>(new Set())
+  const [buyPriceModalVisible, setBuyPriceModalVisible] = useState(false)
+  const [selectedStock, setSelectedStock] = useState<StockDashboardData | null>(null)
+  const [buyPriceForm] = Form.useForm()
+
+  // 游戏化功能默认开启
+  useEffect(() => {
+    setGameEnabled(true)
+  }, [])
 
   const loadData = async () => {
     try {
@@ -74,7 +131,62 @@ export default function Dashboard() {
 
   useEffect(() => {
     loadData()
+    loadMonitoringStocks()
   }, [])
+
+  // 加载监控中的股票
+  const loadMonitoringStocks = async () => {
+    try {
+      const stocks = await gameApi.tMonitorGetMonitoringStocks()
+      setMonitoringCodes(new Set(stocks.map(s => s.stock_code)))
+    } catch (e) {
+      console.error('加载监控股票失败:', e)
+    }
+  }
+
+  // 开始监控
+  const handleStartMonitor = (stock: StockDashboardData) => {
+    setSelectedStock(stock)
+    const position = positions.find(p => p.stock_code === stock.stockCode)
+    buyPriceForm.setFieldsValue({
+      buyPrice: position?.current_price || 0,
+      buyQuantity: position?.quantity || 100,
+    })
+    setBuyPriceModalVisible(true)
+  }
+
+  // 确认开始监控
+  const confirmStartMonitor = async () => {
+    if (!selectedStock) return
+    try {
+      const values = await buyPriceForm.validateFields()
+      await gameApi.tMonitorStart({
+        stockCode: selectedStock.stockCode,
+        stockName: selectedStock.stockName,
+        monitorType: TMonitorType.IntraDay,
+        buyPrice: values.buyPrice,
+        buyQuantity: values.buyQuantity,
+      })
+      message.success('已开始监控做T')
+      setBuyPriceModalVisible(false)
+      loadMonitoringStocks()
+    } catch (e) {
+      console.error('开始监控失败:', e)
+      message.error('开始监控失败')
+    }
+  }
+
+  // 停止监控
+  const handleStopMonitor = async (stockCode: string) => {
+    try {
+      await gameApi.tMonitorStop(stockCode)
+      message.success('已停止监控')
+      loadMonitoringStocks()
+    } catch (e) {
+      console.error('停止监控失败:', e)
+      message.error('停止监控失败')
+    }
+  }
 
   const totalInvestment = positions.reduce((sum, p) => sum + p.total_investment, 0)
   const totalTPnl = positions.reduce((sum, p) => sum + p.total_t_pnl, 0)
@@ -93,7 +205,21 @@ export default function Dashboard() {
 
   return (
     <div>
-      <h1 style={{ marginBottom: 24 }}>仪表盘</h1>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 }}>
+        <h1 style={{ margin: 0 }}>仪表盘</h1>
+        <Space>
+          <Text type="secondary">
+            <SettingOutlined style={{ marginRight: 4 }} />
+            投资树
+          </Text>
+          <Switch
+            checked={gameEnabled}
+            onChange={setGameEnabled}
+            checkedChildren="开启"
+            unCheckedChildren="关闭"
+          />
+        </Space>
+      </div>
       <Row gutter={16}>
         <Col span={6}>
           <Card>
@@ -206,6 +332,52 @@ export default function Dashboard() {
                 {stock.stockName}
                 <span style={{ fontSize: 14, fontWeight: 400, color: '#999' }}>({stock.stockCode})</span>
               </span>
+            }
+            extra={
+              <Space>
+                {gameEnabled && positions.find(p => p.stock_code === stock.stockCode) && (
+                  (() => {
+                    const pos = positions.find(p => p.stock_code === stock.stockCode)!
+                    const { level, state } = calculateTreeLevel(pos)
+                    return (
+                      <InvestmentTree
+                        level={level}
+                        size={36}
+                        profitRate={state.profit_rate}
+                        treeState={{
+                          total_score: state.total_score,
+                          profit_score: state.profit_score,
+                          t_score: state.t_score,
+                          time_score: state.time_score,
+                          hold_days: state.hold_days,
+                          t_success_count: state.t_success_count,
+                        }}
+                      />
+                    )
+                  })()
+                )}
+                {monitoringCodes.has(stock.stockCode) ? (
+                  <Popconfirm
+                    title="确认停止监控？"
+                    onConfirm={() => handleStopMonitor(stock.stockCode)}
+                    okText="确定"
+                    cancelText="取消"
+                  >
+                    <Button type="primary" size="small" danger icon={<ThunderboltOutlined />}>
+                      监控中
+                    </Button>
+                  </Popconfirm>
+                ) : (
+                  <Button
+                    type="text"
+                    size="small"
+                    icon={<ThunderboltOutlined />}
+                    onClick={() => handleStartMonitor(stock)}
+                  >
+                    监控做T
+                  </Button>
+                )}
+              </Space>
             }
             style={{ marginBottom: 24 }}
           >
@@ -413,6 +585,51 @@ export default function Dashboard() {
           </Card>
         ))}
       </div>
+
+      {/* 买入价格确认 Modal */}
+      <Modal
+        title="设置监控价格"
+        open={buyPriceModalVisible}
+        onCancel={() => setBuyPriceModalVisible(false)}
+        onOk={confirmStartMonitor}
+        okText="开始监控"
+        width={400}
+      >
+        {selectedStock && (
+          <div>
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ fontWeight: 'bold', fontSize: '16px' }}>{selectedStock.stockName}</div>
+              <div style={{ color: '#666', fontSize: '12px' }}>{selectedStock.stockCode}</div>
+            </div>
+            <Form
+              form={buyPriceForm}
+              layout="horizontal"
+              labelCol={{ span: 8 }}
+              wrapperCol={{ span: 16 }}
+            >
+              <Form.Item
+                name="buyPrice"
+                label="买入价格"
+                rules={[{ required: true, message: '请输入买入价格' }]}
+              >
+                <InputNumber min={0} step={0.01} style={{ width: '100%' }} />
+              </Form.Item>
+              <Form.Item
+                name="buyQuantity"
+                label="买入数量"
+                rules={[{ required: true, message: '请输入买入数量' }]}
+              >
+                <InputNumber min={1} style={{ width: '100%' }} />
+              </Form.Item>
+            </Form>
+            <div style={{ marginTop: 16, padding: '12px', background: '#fff7e6', borderRadius: '4px' }}>
+              <div style={{ fontSize: '13px', color: '#faad14' }}>
+                <strong>提示：</strong> T 仔会根据当前价格实时计算做T机会，当价格达到提醒阈值时会发出提醒。
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
 
     </div>
   )

@@ -194,10 +194,17 @@ pub async fn get_historical_kline_cached(stock_code: &str, days: u32) -> Result<
     Ok(data)
 }
 
-/// 实时获取最新价格（直接从API获取，不带缓存，用于刷新按钮）
-/// 只获取最少天数（1天）的K线数据来获取最新收盘价
+/// 实时获取最新价格（直接从东财实时接口获取，不带缓存）
 pub async fn fetch_latest_price(stock_code: &str) -> Result<f64> {
-    // 优先尝试东财实时接口，备用新浪
+    // 优先使用东财实时盘口接口（真正的实时价格）
+    match get_realtime_analysis(stock_code).await {
+        Ok(data) if data.current_price > 0.0 => {
+            return Ok(data.current_price);
+        }
+        _ => {}
+    }
+
+    // 实时接口失败，降级使用K线接口获取最新收盘价
     match get_historical_kline_from_eastmoney(stock_code, 1).await {
         Ok(data) if !data.is_empty() => {
             let latest_price = data.last().map(|bar| bar.close).unwrap_or(0.0);
