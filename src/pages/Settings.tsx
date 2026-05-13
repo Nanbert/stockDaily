@@ -1,10 +1,18 @@
 import { Card, Form, InputNumber, Switch, Button, message, Spin, Input } from 'antd'
 import { useState, useEffect } from 'react'
 import { configApi } from '@/api'
+import { useGameSettings } from '@/store/gameSettingsStore'
 
 export default function Settings() {
   const [form] = Form.useForm()
   const [loading, setLoading] = useState(false)
+  const gameSettings = useGameSettings()
+
+  useEffect(() => {
+    if (!gameSettings.loaded) {
+      gameSettings.load()
+    }
+  }, [gameSettings])
 
   const loadFeeConfig = async () => {
     try {
@@ -130,6 +138,29 @@ export default function Settings() {
             </Form.Item>
           </Form>
         </Spin>
+      </Card>
+
+      <Card title="🎮 游戏化功能" style={{ marginBottom: 16 }}>
+        <Form layout="vertical">
+          <Form.Item label="🌳 投资树" extra="在持仓列表与农场页展示树形可视化">
+            <Switch
+              checked={gameSettings.treeEnabled}
+              onChange={(v) => gameSettings.set('TREE', v).then(() => message.success('已保存'))}
+            />
+          </Form.Item>
+          <Form.Item label="🐦 T 仔做T助手" extra="开启后 Dashboard 出现可拖拽悬浮球">
+            <Switch
+              checked={gameSettings.tBirdEnabled}
+              onChange={(v) => gameSettings.set('T_BIRD', v).then(() => message.success('已保存'))}
+            />
+          </Form.Item>
+          <Form.Item label="🏆 徽章成就" extra="开启后农场页展示徽章墙">
+            <Switch
+              checked={gameSettings.badgesEnabled}
+              onChange={(v) => gameSettings.set('BADGES', v).then(() => message.success('已保存'))}
+            />
+          </Form.Item>
+        </Form>
       </Card>
 
       <Card title="通用设置" style={{ marginBottom: 16 }}>
