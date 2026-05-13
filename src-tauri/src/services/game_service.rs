@@ -12,22 +12,31 @@ pub fn calculate_t_net_success(t_success_count: i64, t_count: i64) -> i64 {
     2 * t_success_count - t_count
 }
 
-/// 计算投资树总分
+/// 投资树分数计算结果
+#[derive(Debug, Clone, Copy)]
+pub struct TreeScores {
+    pub profit_score: f64,
+    pub t_score: f64,
+    pub time_score: f64,
+    pub total_score: f64,
+}
+
+/// 计算投资树分数（返回总分和各分项分）
 pub fn calculate_tree_score(
     profit_rate: f64,    // 盈亏比例（如 0.123 表示盈利 12.3%）
     t_net_success: i64,  // 做T净成功次数（可负）
     hold_days: i64,       // 持仓天数
-) -> f64 {
+) -> TreeScores {
     let profit_score = (profit_rate * 5.0 * 100.0).min(100.0).max(0.0);
-    // 净失败时得0分，净成功时每得10分
     let t_score = if t_net_success > 0 {
         (t_net_success as f64 * 10.0).min(100.0)
     } else {
         0.0
     };
     let time_score = (hold_days as f64 * 1.33).min(100.0);
+    let total_score = (profit_score * 0.5) + (t_score * 0.3) + (time_score * 0.2);
 
-    (profit_score * 0.5) + (t_score * 0.3) + (time_score * 0.2)
+    TreeScores { profit_score, t_score, time_score, total_score }
 }
 
 /// 根据总分计算树等级 (1-5)
@@ -38,18 +47,6 @@ pub fn calculate_tree_level(total_score: f64) -> i32 {
         s if s <= 60.0 => 3,
         s if s <= 80.0 => 4,
         _ => 5,
-    }
-}
-
-/// 获取树等级的描述
-pub fn get_tree_level_name(level: i32) -> &'static str {
-    match level {
-        1 => "种子",
-        2 => "小苗",
-        3 => "小树",
-        4 => "大树",
-        5 => "古树",
-        _ => "未知",
     }
 }
 
@@ -98,23 +95,15 @@ pub async fn get_position_tree_state(
     let t_net_success = calculate_t_net_success(position.t_success_count, position.t_count);
     let t_success_count = position.t_success_count;
 
-    let profit_score = (profit_rate * 5.0 * 100.0).min(100.0).max(0.0);
-    let t_score = if t_net_success > 0 {
-        (t_net_success as f64 * 10.0).min(100.0)
-    } else {
-        0.0
-    };
-    let time_score = (hold_days as f64 * 1.33).min(100.0);
-
-    let total_score = (profit_score * 0.5) + (t_score * 0.3) + (time_score * 0.2);
-    let tree_level = calculate_tree_level(total_score);
+    let scores = calculate_tree_score(profit_rate, t_net_success, hold_days);
+    let tree_level = calculate_tree_level(scores.total_score);
 
     Ok(TreeState {
         tree_level,
-        total_score,
-        profit_score,
-        t_score,
-        time_score,
+        total_score: scores.total_score,
+        profit_score: scores.profit_score,
+        t_score: scores.t_score,
+        time_score: scores.time_score,
         hold_days,
         t_success_count,
         profit_rate,
@@ -345,26 +334,20 @@ pub async fn recalculate_all_badges_progress(pool: &SqlitePool) -> Result<()> {
     // 1. 获取所有持仓数据
     #[derive(sqlx::FromRow, Debug)]
     struct PositionStats {
-        stock_code: String,
         hold_days: i64,
         t_success_count: i64,
         t_count: i64,
-        t_profit: f64,
-        tree_level: i32,
     }
 
     let positions = query_as::<_, PositionStats>(
         r#"
         SELECT
-            p.stock_code,
             p.t_success_count,
             p.t_count,
-            COALESCE(p.total_t_pnl, 0) as t_profit,
             CASE WHEN p.first_buy_date IS NOT NULL
                  THEN CAST(MAX(0, julianday('now') - julianday(p.first_buy_date)) AS INTEGER)
                  ELSE 0
-            END as hold_days,
-            1 as tree_level
+            END as hold_days
         FROM positions p
         "#,
     )
@@ -508,9 +491,9 @@ mod tests {
     #[test]
     fn test_calculate_tree_score() {
         // 盈利 10%, 做T 5次, 持仓 10天
-        let score = calculate_tree_score(0.1, 5, 10);
-        assert!(score > 0.0);
-        assert!(score <= 100.0);
+        let scores = calculate_tree_score(0.1, 5, 10);
+        assert!(scores.total_score > 0.0);
+        assert!(scores.total_score <= 100.0);
     }
 
     #[test]

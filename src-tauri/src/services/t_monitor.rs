@@ -8,7 +8,6 @@ use crate::utils::error::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
 
 /// 监控类型
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -131,7 +130,6 @@ pub struct TMonitorService {
     monitoring_stocks: HashMap<String, TMonitorState>,
     signals: Vec<TMonitorSignal>,
     is_running: bool,
-    last_refresh: Instant,
 }
 
 impl Default for TMonitorService {
@@ -146,7 +144,6 @@ impl TMonitorService {
             monitoring_stocks: HashMap::new(),
             signals: Vec::new(),
             is_running: false,
-            last_refresh: Instant::now(),
         }
     }
 
@@ -244,14 +241,13 @@ impl TMonitorService {
             }
 
             // ========== MACD 动态更新 ==========
-            let mut temp_bars = state.price_bars.clone();
-            if let Some(last) = temp_bars.last_mut() {
+            if let Some(last) = state.price_bars.last_mut() {
                 last.close = price;
             }
 
-            let closes: Vec<f64> = temp_bars.iter().map(|b| b.close).collect();
-            let highs: Vec<f64> = temp_bars.iter().map(|b| b.high).collect();
-            let lows: Vec<f64> = temp_bars.iter().map(|b| b.low).collect();
+            let closes: Vec<f64> = state.price_bars.iter().map(|b| b.close).collect();
+            let highs: Vec<f64> = state.price_bars.iter().map(|b| b.high).collect();
+            let lows: Vec<f64> = state.price_bars.iter().map(|b| b.low).collect();
             let (dif, dea, macd_hist) = calculate_macd(&closes, 12, 26, 9);
             let (k, d, j) = calculate_kdj(&highs, &lows, &closes, 9, 3, 3);
 
@@ -569,10 +565,6 @@ impl TMonitorService {
         self.is_running = false;
     }
 
-    /// 是否正在运行
-    pub fn is_running(&self) -> bool {
-        self.is_running
-    }
 }
 
 /// 全局 T 仔盯盘服务实例

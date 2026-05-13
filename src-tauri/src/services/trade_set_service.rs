@@ -250,23 +250,15 @@ impl TradeSetService {
         Ok(())
     }
 
-    /// 计算交易集的实时盈亏（含做T和手续费分摊）
-    pub async fn calculate_real_time_pnl(
-        pool: &SqlitePool,
-        set_id: i64,
-    ) -> Result<TradeSetPnl> {
-        let set = sqlx::query_as::<_, TradeSet>("SELECT * FROM trade_sets WHERE id = ?")
-            .bind(set_id)
-            .fetch_one(pool)
-            .await
-            .map_err(|_| AppError::NotFound(format!("Trade set {} not found", set_id)))?;
-
+    /// 计算单个交易集的盈亏（纯计算逻辑，无IO）
+    fn calculate_pnl_for_set(set: &TradeSet) -> TradeSetPnl {
         let hold_fee_ratio = if set.total_buy_quantity > 0.0 {
             set.current_quantity / set.total_buy_quantity
         } else {
             0.0
         };
-        let hold_fee_total = set.total_commission * hold_fee_ratio + set.total_transfer_fee * hold_fee_ratio;
+        let hold_fee_total =
+            set.total_commission * hold_fee_ratio + set.total_transfer_fee * hold_fee_ratio;
 
         let floating_pnl = if set.current_price.is_some() && set.current_quantity > 0.0 {
             (set.current_price.unwrap() - set.avg_cost) * set.current_quantity
@@ -284,14 +276,28 @@ impl TradeSetService {
             0.0
         };
 
-        Ok(TradeSetPnl {
+        TradeSetPnl {
             hold_fee_ratio,
             hold_fee_total,
             floating_pnl,
             total_pnl,
             total_investment,
             yield_rate,
-        })
+        }
+    }
+
+    /// 计算交易集的实时盈亏（含做T和手续费分摊）
+    pub async fn calculate_real_time_pnl(
+        pool: &SqlitePool,
+        set_id: i64,
+    ) -> Result<TradeSetPnl> {
+        let set = sqlx::query_as::<_, TradeSet>("SELECT * FROM trade_sets WHERE id = ?")
+            .bind(set_id)
+            .fetch_one(pool)
+            .await
+            .map_err(|_| AppError::NotFound(format!("Trade set {} not found", set_id)))?;
+
+        Ok(Self::calculate_pnl_for_set(&set))
     }
 
     /// 批量计算多个交易集的实时盈亏
@@ -316,42 +322,21 @@ impl TradeSetService {
 
         let sets = query.fetch_all(pool).await?;
 
-        let mut results = Vec::with_capacity(sets.len());
-        for set in sets {
-            let hold_fee_ratio = if set.total_buy_quantity > 0.0 {
-                set.current_quantity / set.total_buy_quantity
-            } else {
-                0.0
-            };
-            let hold_fee_total =
-                set.total_commission * hold_fee_ratio + set.total_transfer_fee * hold_fee_ratio;
-
-            let floating_pnl = if set.current_price.is_some() && set.current_quantity > 0.0 {
-                (set.current_price.unwrap() - set.avg_cost) * set.current_quantity
-            } else {
-                0.0
-            };
-
-            let total_pnl = set.total_t_pnl + floating_pnl - hold_fee_total;
-
-            let total_investment = set.avg_cost * set.current_quantity;
-
-            let yield_rate = if total_investment > 0.0 {
-                (total_pnl / total_investment) * 100.0
-            } else {
-                0.0
-            };
-
-            results.push(BatchPnlResult {
-                trade_set_id: set.id,
-                hold_fee_ratio,
-                hold_fee_total,
-                floating_pnl,
-                total_pnl,
-                total_investment,
-                yield_rate,
-            });
-        }
+        let results = sets
+            .into_iter()
+            .map(|set| {
+                let pnl = Self::calculate_pnl_for_set(&set);
+                BatchPnlResult {
+                    trade_set_id: set.id,
+                    hold_fee_ratio: pnl.hold_fee_ratio,
+                    hold_fee_total: pnl.hold_fee_total,
+                    floating_pnl: pnl.floating_pnl,
+                    total_pnl: pnl.total_pnl,
+                    total_investment: pnl.total_investment,
+                    yield_rate: pnl.yield_rate,
+                }
+            })
+            .collect();
 
         Ok(results)
     }
