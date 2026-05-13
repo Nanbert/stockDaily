@@ -1,8 +1,11 @@
 import { Table, Button, message, Spin, Card, Row, Col, Modal, Form, InputNumber, Typography, Space, List } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import { useState, useEffect } from 'react'
-import { stopLossApi, AlgorithmInfo } from '@/api'
+import { stopLossApi, AlgorithmInfo, positionApi } from '@/api'
+import type { Position } from '@/types'
 import PageHeader from '@/components/PageHeader'
+import InvestmentTree from '@/components/game/InvestmentTree'
+import { useGameSettings } from '@/store/gameSettingsStore'
 import dayjs from 'dayjs'
 
 const { Title, Paragraph, Text } = Typography
@@ -51,6 +54,17 @@ const renderStopLossCell = (value: number, triggered: boolean, color?: string) =
 // 表格列定义 - 根据算法动态生成
 const getStockColumns = (algorithms: AlgorithmInfo[]) => [
   {
+    title: '股票',
+    key: 'stock',
+    width: 160,
+    render: (_: any, record: PositionStopLoss) => (
+      <div>
+        <div style={{ fontWeight: 'bold', fontSize: '14px' }}>{record.stock_name}</div>
+        <div style={{ color: '#666', fontSize: '12px' }}>{record.stock_code}</div>
+      </div>
+    ),
+  },
+  {
     title: '日期',
     dataIndex: 'date',
     key: 'date',
@@ -76,6 +90,47 @@ const getStockColumns = (algorithms: AlgorithmInfo[]) => [
   })),
 ]
 
+// 计算投资树等级
+const calculateTreeLevel = (position: Position) => {
+  const profitRate = position.current_price
+    ? (position.current_price - position.avg_cost) / position.avg_cost
+    : 0
+
+  const profit_score = Math.min(Math.max(profitRate * 5 * 100, 0), 100)
+  const t_net_success = 2 * position.t_success_count - position.t_count
+  const t_score = t_net_success > 0 ? Math.min(t_net_success * 10, 100) : 0
+
+  let hold_days = 0
+  if (position.first_buy_date) {
+    const start = new Date(position.first_buy_date)
+    const now = new Date()
+    hold_days = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
+  }
+  const time_score = Math.min(hold_days * 1.33, 100)
+
+  const total_score = profit_score * 0.5 + t_score * 0.3 + time_score * 0.2
+
+  let level = 1
+  if (total_score > 20) level = 2
+  if (total_score > 40) level = 3
+  if (total_score > 60) level = 4
+  if (total_score > 80) level = 5
+
+  return {
+    level,
+    state: {
+      tree_level: level,
+      total_score,
+      profit_score,
+      t_score,
+      time_score,
+      hold_days,
+      t_success_count: position.t_success_count,
+      profit_rate: profitRate,
+    },
+  }
+}
+
 export default function PositionList() {
   const [stopLossData, setStopLossData] = useState<PositionStopLoss[]>([])
   const [algorithms, setAlgorithms] = useState<AlgorithmInfo[]>([])
@@ -83,6 +138,30 @@ export default function PositionList() {
   const [algoModalVisible, setAlgoModalVisible] = useState(false)
   const [selectedAlgorithmId, setSelectedAlgorithmId] = useState<string>('')
   const [form] = Form.useForm()
+
+  const treeEnabled = useGameSettings(s => s.treeEnabled)
+  const settingsLoaded = useGameSettings(s => s.loaded)
+  const loadSettings = useGameSettings(s => s.load)
+  const [treeMap, setTreeMap] = useState<Record<string, any>>({})
+
+  useEffect(() => {
+    if (!settingsLoaded) {
+      loadSettings()
+    }
+  }, [settingsLoaded, loadSettings])
+
+  // 加载持仓数据用于计算树状态
+  useEffect(() => {
+    if (!treeEnabled) return
+    positionApi.getPositions().then(data => {
+      const nextTreeMap: Record<string, any> = {}
+      data?.forEach(pos => {
+        const { level, state } = calculateTreeLevel(pos)
+        nextTreeMap[pos.stock_code] = { ...state, tree_level: level }
+      })
+      setTreeMap(nextTreeMap)
+    })
+  }, [treeEnabled])
 
   const loadAlgorithms = async () => {
     try {
@@ -366,9 +445,19 @@ export default function PositionList() {
             <Col span={24} key={stock.stock_code}>
               <Card
                 title={
-                  <span>
-                    <span style={{ fontSize: '18px', fontWeight: 'bold' }}>{stock.stock_name}</span>
-                    <span style={{ color: '#999', marginLeft: '8px', fontSize: '14px' }}>{stock.stock_code}</span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {treeEnabled && treeMap[stock.stock_code] && (
+                      <InvestmentTree
+                        level={treeMap[stock.stock_code].tree_level}
+                        size={28}
+                        profitRate={treeMap[stock.stock_code].profit_rate}
+                        treeState={treeMap[stock.stock_code]}
+                      />
+                    )}
+                    <div>
+                      <span style={{ fontSize: '18px', fontWeight: 'bold' }}>{stock.stock_name}</span>
+                      <span style={{ color: '#999', marginLeft: '8px', fontSize: '14px' }}>{stock.stock_code}</span>
+                    </div>
                     {(() => {
                       const triggeredAlgos = stock.algorithms.filter(a => a.triggered)
                       if (triggeredAlgos.length === 0) return null
