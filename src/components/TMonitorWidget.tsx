@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Card, Tag, Badge, Button, message, Tooltip } from 'antd'
+import { Card, Tag, Badge, Button, message, Tooltip, Modal, InputNumber } from 'antd'
 import { ClearOutlined } from '@ant-design/icons'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { gameApi, TMonitorSignal, TMonitorState } from '@/api'
@@ -33,6 +33,36 @@ export default function TMonitorWidget() {
     }
     if (granted) {
       sendNotification({ title, body })
+    }
+  }, [])
+
+  // 确认卖出
+  const handleConfirmSell = useCallback(async (stock: TMonitorState, sellPrice: number) => {
+    try {
+      const result = await gameApi.tMonitorConfirmSell(stock.stock_code, sellPrice)
+
+      // 仅当 peak_profit > final_profit 且 peak_profit > 0 时记录"后悔"
+      if (result.peak_profit > 0 && result.peak_profit > result.profit) {
+        await gameApi.createTRegret({
+          stock_code: result.stock_code,
+          stock_name: result.stock_name,
+          peak_profit: result.peak_profit,
+          peak_profit_rate: result.peak_profit_rate,
+          final_profit: result.profit,
+          peak_time: result.buy_time,
+          sell_time: result.sell_time,
+        })
+        const regretAmount = result.peak_profit - result.profit
+        message.warning(`📝 已记录后悔：本次少赚 ¥${regretAmount.toFixed(0)}`)
+      } else {
+        message.success(`✅ 卖出确认：本次盈利 ¥${result.profit.toFixed(0)}`)
+      }
+
+      // 刷新监控列表
+      const stocks = await gameApi.tMonitorGetMonitoringStocks()
+      setMonitoringStocks(stocks)
+    } catch (e: any) {
+      message.error('卖出确认失败: ' + e)
     }
   }, [])
 
@@ -378,6 +408,32 @@ export default function TMonitorWidget() {
                     ¥{stock.current_price.toFixed(2)}
                   </div>
                 </div>
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    Modal.confirm({
+                      title: `确认 ${stock.stock_name} 卖出价格`,
+                      content: (
+                        <InputNumber
+                          id={`sell-price-${stock.stock_code}`}
+                          defaultValue={stock.current_price}
+                          step={0.01}
+                          style={{ width: '100%' }}
+                          min={0}
+                        />
+                      ),
+                      onOk: async () => {
+                        const input = document.getElementById(`sell-price-${stock.stock_code}`) as HTMLInputElement
+                        const sellPrice = Number(input?.value || stock.current_price)
+                        await handleConfirmSell(stock, sellPrice)
+                      },
+                    })
+                  }}
+                >
+                  确认卖出
+                </Button>
               </div>
             ))
           )}
