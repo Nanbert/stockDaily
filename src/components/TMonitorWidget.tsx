@@ -1,0 +1,447 @@
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { Card, Tag, Badge, Button, message, Tooltip } from 'antd'
+import { ClearOutlined } from '@ant-design/icons'
+import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
+import { gameApi, TMonitorSignal, TMonitorState } from '@/api'
+import TMonitorIcon from './TMonitorIcon'
+
+const REFRESH_INTERVAL = 12 * 1000 // 12秒刷新一次
+const EDGE_THRESHOLD = 50 // 距离边缘多少像素开始吸附
+const HIDE_OFFSET = -12 // 上下隐藏时缩进多少像素
+// 左右贴边时，SVG 容器宽 size(56) 但旋转 90° 后视觉宽度是 size*0.55(~31)，
+// 盒子右侧会有约 (56-31)/2 ≈ 12.6 的空白，加上外层 padding 8，需要额外补偿
+const HIDE_OFFSET_HORIZONTAL = -28
+
+export default function TMonitorWidget() {
+  const [isOpen, setIsOpen] = useState(false)
+  const [signals, setSignals] = useState<TMonitorSignal[]>([])
+  const [monitoringStocks, setMonitoringStocks] = useState<TMonitorState[]>([])
+  const [isRefreshing, setIsRefreshing] = useState(false)
+  const [position, setPosition] = useState({ x: 20, y: 100 })
+  const [isDragging, setIsDragging] = useState(false)
+  const [edgeMode, setEdgeMode] = useState<'none' | 'left' | 'right' | 'top' | 'bottom'>('none')
+  const [isHovering, setIsHovering] = useState(false)
+  const dragStartRef = useRef({ x: 0, y: 0 })
+  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // 发送系统通知
+  const notify = useCallback(async (title: string, body: string) => {
+    let granted = await isPermissionGranted()
+    if (!granted) {
+      const perm = await requestPermission()
+      granted = perm === 'granted'
+    }
+    if (granted) {
+      sendNotification({ title, body })
+    }
+  }, [])
+
+  // 检测边缘状态
+  const checkEdge = useCallback((x: number, y: number) => {
+    const windowWidth = window.innerWidth
+    const windowHeight = window.innerHeight
+
+    // 检测到最近的边缘
+    const distLeft = x
+    const distRight = windowWidth - x - 50
+    const distTop = y
+    const distBottom = windowHeight - y - 50
+
+    const minDist = Math.min(distLeft, distRight, distTop, distBottom)
+
+    if (minDist > EDGE_THRESHOLD) return 'none' as const
+
+    if (minDist === distLeft) return 'left' as const
+    if (minDist === distRight) return 'right' as const
+    if (minDist === distTop) return 'top' as const
+    return 'bottom' as const
+  }, [])
+
+  // 加载初始数据
+  const loadData = async () => {
+    try {
+      const [newSignals, stocks] = await Promise.all([
+        gameApi.tMonitorGetUnreadSignals(),
+        gameApi.tMonitorGetMonitoringStocks(),
+      ])
+      if (newSignals.length > 0) {
+        setSignals(prev => [...prev, ...newSignals])
+        message.info(`T 仔：收到 ${newSignals.length} 个新信号`)
+        // 仅对 Warning 和 Critical 级别推系统通知
+        newSignals
+          .filter(s => s.level === 'Warning' || s.level === 'Critical')
+          .forEach(s => {
+            const title = s.level === 'Critical' ? '🔥 T 仔打脸警报' : '🟡 T 仔吐槽提醒'
+            notify(title, `${s.stock_name}: ${s.message}`)
+          })
+      }
+      setMonitoringStocks(stocks)
+    } catch (e) {
+      console.error('加载 T 仔监控数据失败:', e)
+    }
+  }
+
+  // 定时刷新价格
+  useEffect(() => {
+    if (!isOpen) return
+
+    loadData()
+
+    const timer = setInterval(async () => {
+      try {
+        setIsRefreshing(true)
+        const newSignals = await gameApi.tMonitorRefreshPrices()
+        if (newSignals.length > 0) {
+          setSignals(prev => [...prev, ...newSignals])
+          message.info(`T 仔：收到 ${newSignals.length} 个新信号`)
+          // 仅对 Warning 和 Critical 级别推系统通知
+          newSignals
+            .filter(s => s.level === 'Warning' || s.level === 'Critical')
+            .forEach(s => {
+              const title = s.level === 'Critical' ? '🔥 T 仔打脸警报' : '🟡 T 仔吐槽提醒'
+              notify(title, `${s.stock_name}: ${s.message}`)
+            })
+        }
+        const stocks = await gameApi.tMonitorGetMonitoringStocks()
+        setMonitoringStocks(stocks)
+      } catch (e) {
+        console.error('刷新价格失败:', e)
+      } finally {
+        setIsRefreshing(false)
+      }
+    }, REFRESH_INTERVAL)
+
+    return () => clearInterval(timer)
+  }, [isOpen])
+
+  // 鼠标拖动
+  const handleMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault() // 阻止默认拖拽和选区行为
+    setIsDragging(true)
+    dragStartRef.current = {
+      x: e.clientX - position.x,
+      y: e.clientY - position.y,
+    }
+  }
+
+  // 拖动期间禁用整个页面的文本选择，避免误选页面元素
+  useEffect(() => {
+    if (!isDragging) return
+    const prevUserSelect = document.body.style.userSelect
+    const prevCursor = document.body.style.cursor
+    document.body.style.userSelect = 'none'
+    document.body.style.cursor = 'grabbing'
+    return () => {
+      document.body.style.userSelect = prevUserSelect
+      document.body.style.cursor = prevCursor
+    }
+  }, [isDragging])
+
+  const handleMouseMove = useCallback((e: MouseEvent) => {
+    if (!isDragging) return
+    const newX = e.clientX - dragStartRef.current.x
+    const newY = e.clientY - dragStartRef.current.y
+    // 限制范围，不要拖出屏幕太多
+    const clampedX = Math.max(-20, Math.min(newX, window.innerWidth + 20))
+    const clampedY = Math.max(-20, Math.min(newY, window.innerHeight + 20))
+    setPosition({ x: clampedX, y: clampedY })
+  }, [isDragging])
+
+  const handleMouseUp = useCallback(() => {
+    if (isDragging) {
+      setIsDragging(false)
+      // 拖到边缘时，延迟检测隐藏
+      setTimeout(() => {
+        if (!isHovering) {
+          setEdgeMode(checkEdge(position.x, position.y))
+        }
+      }, 100)
+    }
+  }, [isDragging, position.x, position.y, isHovering, checkEdge])
+
+  // 双击打开面板（防止拖拽误触发）
+  const handleDoubleClick = () => {
+    if (!isDragging) {
+      setIsOpen(true)
+    }
+  }
+
+  // 全局事件监听
+  useEffect(() => {
+    window.addEventListener('mousemove', handleMouseMove)
+    window.addEventListener('mouseup', handleMouseUp)
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('mouseup', handleMouseUp)
+    }
+  }, [handleMouseMove, handleMouseUp])
+
+  // 鼠标悬停时显示完整
+  const handleMouseEnter = () => {
+    setIsHovering(true)
+    setEdgeMode('none')
+    if (hideTimerRef.current) {
+      clearTimeout(hideTimerRef.current)
+      hideTimerRef.current = null
+    }
+  }
+
+  const handleMouseLeave = () => {
+    setIsHovering(false)
+    if (!isDragging && !isOpen) {
+      hideTimerRef.current = setTimeout(() => {
+        setEdgeMode(checkEdge(position.x, position.y))
+      }, 500)
+    }
+  }
+
+  // 清理定时器
+  useEffect(() => {
+    return () => {
+      if (hideTimerRef.current) {
+        clearTimeout(hideTimerRef.current)
+      }
+    }
+  }, [])
+
+  // 获取提醒级别对应的颜色
+  const getLevelColor = (level: string) => {
+    switch (level) {
+      case 'Critical': return '#ff4d4f'
+      case 'Warning': return '#faad14'
+      default: return '#1890ff'
+    }
+  }
+
+  // 获取提醒级别对应的标签
+  const getLevelTag = (level: string) => {
+    switch (level) {
+      case 'Critical': return '打脸警报'
+      case 'Warning': return '吐槽提醒'
+      default: return '理性提醒'
+    }
+  }
+
+  // 清除已读信号
+  const clearReadSignals = () => {
+    setSignals([])
+  }
+
+  // 计算实际显示位置（边缘隐藏时偏移）
+  const getDisplayPosition = () => {
+    if (isOpen || isDragging || isHovering || edgeMode === 'none') {
+      return { right: 'auto', left: position.x, top: position.y, bottom: 'auto' }
+    }
+    // 边缘隐藏模式
+    switch (edgeMode) {
+      case 'left':
+        return { right: 'auto', left: HIDE_OFFSET_HORIZONTAL, top: position.y, bottom: 'auto' }
+      case 'right':
+        return { right: HIDE_OFFSET_HORIZONTAL, left: 'auto', top: position.y, bottom: 'auto' }
+      case 'top':
+        return { right: 'auto', left: position.x, top: HIDE_OFFSET, bottom: 'auto' }
+      case 'bottom':
+        return { right: 'auto', left: position.x, top: 'auto', bottom: HIDE_OFFSET }
+      default:
+        return { right: 'auto', left: position.x, top: position.y, bottom: 'auto' }
+    }
+  }
+
+  // 悬浮球（收起状态）
+  if (!isOpen) {
+    const displayPos = getDisplayPosition()
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          ...displayPos,
+          zIndex: 9999,
+          cursor: 'grab',
+          transition: isDragging ? 'none' : 'left 0.3s ease, right 0.3s ease',
+          padding: '8px',
+        }}
+        onMouseDown={handleMouseDown}
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        onDoubleClick={handleDoubleClick}
+      >
+        <Badge
+          count={signals.length}
+          size="small"
+          style={{
+            position: 'absolute',
+            top: edgeMode === 'bottom' ? 'auto' : 0,
+            right: edgeMode === 'left' ? -5 : 0,
+            bottom: edgeMode === 'bottom' ? -5 : 'auto',
+            zIndex: 10000,
+          }}
+        >
+          <Tooltip title="双击打开 T 仔监控面板" placement="right">
+            <TMonitorIcon
+              size={56}
+              animated={!isDragging}
+              edgeMode={isHovering || isDragging ? 'none' : edgeMode}
+            />
+          </Tooltip>
+        </Badge>
+      </div>
+    )
+  }
+
+  // 展开面板
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        left: position.x,
+        top: position.y,
+        zIndex: 9999,
+        width: 320,
+        cursor: isDragging ? 'grabbing' : 'grab',
+        transition: isDragging ? 'none' : 'transform 0.2s',
+      }}
+      onMouseDown={handleMouseDown}
+    >
+      <Card
+        size="small"
+        title={
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <TMonitorIcon size={28} animated={false} edgeMode="none" />
+              <span style={{ fontWeight: 500 }}>T 仔盯盘</span>
+            </div>
+            <Button
+              type="text"
+              size="small"
+              onClick={(e) => {
+                e.stopPropagation()
+                setIsOpen(false)
+              }}
+            >
+              收起
+            </Button>
+          </div>
+        }
+        extra={
+          <Badge count={signals.length} size="small" />
+        }
+        style={{
+          boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+        }}
+      >
+        {/* 监控中的股票 */}
+        <div style={{ marginBottom: 16 }}>
+          <div style={{
+            fontSize: 12,
+            color: '#666',
+            marginBottom: 8,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}>
+            <span>监控中 ({monitoringStocks.length})</span>
+            {isRefreshing && <span style={{ fontSize: 11 }}>刷新中...</span>}
+          </div>
+          {monitoringStocks.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '20px 0', color: '#999', fontSize: 12 }}>
+              暂无监控股票
+              <br />
+              在持仓卡片点击"监控做T"开始
+            </div>
+          ) : (
+            monitoringStocks.map(stock => (
+              <div
+                key={stock.stock_code}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  padding: '8px 0',
+                  borderBottom: '1px solid #f0f0f0',
+                  fontSize: 13,
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 500 }}>{stock.stock_name}</div>
+                  <div style={{ fontSize: 11, color: '#999' }}>
+                    {stock.stock_code}
+                  </div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <div style={{
+                    color: stock.profit_percent >= 0 ? '#52c41a' : '#ff4d4f',
+                    fontWeight: 500,
+                  }}>
+                    {stock.profit_percent >= 0 ? '+' : ''}{stock.profit_percent.toFixed(2)}%
+                  </div>
+                  <div style={{ fontSize: 11, color: '#666' }}>
+                    ¥{stock.current_price.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* 最新信号 */}
+        <div>
+          <div style={{
+            fontSize: 12,
+            color: '#666',
+            marginBottom: 8,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}>
+            <span>最新信号</span>
+            <Button
+              type="text"
+              size="small"
+              icon={<ClearOutlined />}
+              onClick={clearReadSignals}
+              style={{ fontSize: 11, padding: 0 }}
+            >
+              清空
+            </Button>
+          </div>
+          {signals.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '20px 0', color: '#999', fontSize: 12 }}>
+              暂无新信号
+            </div>
+          ) : (
+            <div style={{ maxHeight: 200, overflowY: 'auto' }}>
+              {signals.slice().reverse().map(signal => (
+                <div
+                  key={signal.id}
+                  style={{
+                    padding: '8px 12px',
+                    marginBottom: 4,
+                    background: getLevelColor(signal.level) + '10',
+                    borderRadius: 4,
+                    borderLeft: `3px solid ${getLevelColor(signal.level)}`,
+                    fontSize: 12,
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                    <Tag color={getLevelColor(signal.level)} style={{ fontSize: 10, padding: '0 4px', margin: 0 }}>
+                      {getLevelTag(signal.level)}
+                    </Tag>
+                    <span style={{ color: '#999', fontSize: 10 }}>
+                      {new Date(signal.timestamp).toLocaleTimeString()}
+                    </span>
+                  </div>
+                  <div style={{ marginBottom: 4, fontWeight: 500 }}>
+                    {signal.stock_name}
+                  </div>
+                  <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
+                    {signal.message}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Card>
+    </div>
+  )
+}
