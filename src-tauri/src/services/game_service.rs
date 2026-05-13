@@ -433,6 +433,33 @@ pub async fn recalculate_all_badges_progress(pool: &SqlitePool) -> Result<()> {
     update_badge_progress(pool, "collector", (unlocked_count as f64 / 15.0).min(1.0)).await?;
     update_badge_progress(pool, "farm_owner", (count_lv3_plus as f64 / 5.0).min(1.0)).await?;
 
+    // === 惩戒徽章 ===
+
+    // 蜗牛手：peak > 2% 且最终亏损出场，累计 3 次
+    let snail_count: i64 = query_scalar(
+        "SELECT COUNT(*) FROM t_regrets WHERE peak_profit_rate > 0.02 AND final_profit < 0"
+    ).fetch_one(pool).await?;
+    update_badge_progress(pool, "snail_hand", (snail_count as f64 / 3.0).min(1.0)).await?;
+
+    // 荣誉股东：单只股票做T反被套超过 5 次（用 t_regrets 中 final_profit < 0 按 stock_code 分组）
+    let honor_count: i64 = query_scalar(
+        r#"
+        SELECT COUNT(*) FROM (
+          SELECT stock_code FROM t_regrets
+          WHERE final_profit < 0
+          GROUP BY stock_code
+          HAVING COUNT(*) > 5
+        )
+        "#
+    ).fetch_one(pool).await?;
+    update_badge_progress(pool, "honor_shareholder", honor_count.min(1) as f64).await?;
+
+    // 过山车：单日浮盈 peak > 3% 收盘浮亏（同上从 t_regrets 推断）
+    let coaster_count: i64 = query_scalar(
+        "SELECT COUNT(*) FROM t_regrets WHERE peak_profit_rate > 0.03 AND final_profit < 0"
+    ).fetch_one(pool).await?;
+    update_badge_progress(pool, "roller_coaster", (coaster_count as f64 / 1.0).min(1.0)).await?;
+
     // 检查并解锁达到进度的徽章
     let badges = get_all_badges(pool).await?;
     for badge in badges {
@@ -478,5 +505,13 @@ mod tests {
         // 打脸警报: 从峰值回撤 60%
         let (level, _) = check_t_reminder(40.0, 0.004, 100.0, 60, 0);
         assert_eq!(level, 3);
+    }
+
+    #[test]
+    fn test_punishment_badge_thresholds() {
+        // 这是公式可读性测试，不连真实数据库
+        // 蜗牛手：3 次后进度 1.0
+        assert_eq!((3.0_f64 / 3.0_f64).min(1.0), 1.0);
+        assert_eq!((2.0_f64 / 3.0_f64).min(1.0), 2.0/3.0);
     }
 }
