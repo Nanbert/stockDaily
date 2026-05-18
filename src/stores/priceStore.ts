@@ -18,22 +18,11 @@ interface PriceStore {
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null
 
-function isTradingHours(): boolean {
-  const now = new Date()
-  const hours = now.getHours()
-  const minutes = now.getMinutes()
-  const timeInMinutes = hours * 60 + minutes
-  const isMorning = timeInMinutes >= 9 * 60 + 30 && timeInMinutes <= 11 * 60 + 30
-  const isAfternoon = timeInMinutes >= 13 * 60 && timeInMinutes <= 15 * 60
-  return isMorning || isAfternoon
-}
-
 export const usePriceStore = create<PriceStore>((set, get) => ({
   prices: {},
   loading: false,
 
   fetchPrices: async () => {
-    if (!isTradingHours()) return
     set({ loading: true })
     try {
       const prices = await callApi('get_cached_prices')
