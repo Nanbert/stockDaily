@@ -65,25 +65,6 @@ async fn refresh_cache_once() -> Result<usize> {
                     timestamp: now,
                     stock_name,
                 });
-                // 同步写回数据库
-                sqlx::query(
-                    "UPDATE positions SET current_price = ?, updated_at = CURRENT_TIMESTAMP WHERE stock_code = ?"
-                )
-                .bind(price)
-                .bind(&stock_code)
-                .execute(pool)
-                .await
-                .ok();
-
-                sqlx::query(
-                    "UPDATE trade_sets SET current_price = ?, updated_at = CURRENT_TIMESTAMP WHERE stock_code = ? AND status = 'OPEN'"
-                )
-                .bind(price)
-                .bind(&stock_code)
-                .execute(pool)
-                .await
-                .ok();
-
                 updated += 1;
             }
             Err(e) => {

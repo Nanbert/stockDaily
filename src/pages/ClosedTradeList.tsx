@@ -4,6 +4,7 @@ import { EyeOutlined, SearchOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import type { Dayjs } from 'dayjs'
 import { tradeSetApi } from '@/api'
+import { usePriceStore } from '@/stores'
 import PageHeader from '@/components/PageHeader'
 import type { TradeSet, BatchPnlResult } from '@/types'
 import { formatPnl, formatYield } from '@/utils/pnl'
@@ -18,6 +19,7 @@ export default function ClosedTradeList() {
   const [searchText, setSearchText] = useState('')
   const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null)
   const navigate = useNavigate()
+  const prices = usePriceStore(s => s.prices)
 
   const loadData = async () => {
     setLoading(true)
@@ -30,7 +32,7 @@ export default function ClosedTradeList() {
       setClosedSets(closed || [])
 
       // 批量计算进行中交易的盈亏（使用后端统一公式，避免前后端不一致）
-      const openIds = (open || []).filter(s => s.current_price !== null).map(s => s.id)
+      const openIds = (open || []).filter(s => s.current_price !== null || s.current_quantity > 0).map(s => s.id)
       if (openIds.length > 0) {
         const pnlResults = await tradeSetApi.batchCalculatePnl(openIds)
         const newPnlMap = new Map<number, BatchPnlResult>()
@@ -89,11 +91,13 @@ export default function ClosedTradeList() {
       key: 'current_price',
       width: 120,
       align: 'center' as const,
-      render: (price: number | null) => {
-        if (price === null || price === undefined) {
+      render: (_: any, record: TradeSet) => {
+        const cachedPrice = prices[record.stock_code]?.price
+        const displayPrice = cachedPrice ?? record.current_price
+        if (displayPrice === null || displayPrice === undefined) {
           return <span style={{ color: '#999' }}>--</span>
         }
-        return <span style={{ fontSize: 16, fontWeight: 'bold' }}>{price.toFixed(2)}</span>
+        return <span style={{ fontSize: 16, fontWeight: 'bold' }}>{displayPrice.toFixed(2)}</span>
       },
     },
     {
@@ -294,7 +298,10 @@ export default function ClosedTradeList() {
                   <Descriptions column={3} style={{ marginBottom: 16 }}>
                     <Descriptions.Item label="总持仓">{openSets.length} 只</Descriptions.Item>
                     <Descriptions.Item label="总市值">
-                      {openSets.reduce((sum, set) => sum + (set.current_price || set.avg_cost) * set.current_quantity, 0).toFixed(2)} 元
+                      {openSets.reduce((sum, set) => {
+                        const p = prices[set.stock_code]?.price ?? set.current_price ?? set.avg_cost
+                        return sum + p * set.current_quantity
+                      }, 0).toFixed(2)} 元
                     </Descriptions.Item>
                     <Descriptions.Item label="持仓成本">
                       {openSets.reduce((sum, set) => sum + set.avg_cost * set.current_quantity, 0).toFixed(2)} 元
