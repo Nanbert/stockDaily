@@ -60,11 +60,30 @@ async fn refresh_cache_once() -> Result<usize> {
         match fetch_latest_price(&stock_code).await {
             Ok(price) if price > 0.0 => {
                 let now = chrono::Local::now().format("%H:%M:%S").to_string();
-                cache.lock().unwrap().insert(stock_code, CachedPrice {
+                cache.lock().unwrap().insert(stock_code.clone(), CachedPrice {
                     price,
                     timestamp: now,
                     stock_name,
                 });
+                // 同步写回数据库
+                sqlx::query(
+                    "UPDATE positions SET current_price = ?, updated_at = CURRENT_TIMESTAMP WHERE stock_code = ?"
+                )
+                .bind(price)
+                .bind(&stock_code)
+                .execute(pool)
+                .await
+                .ok();
+
+                sqlx::query(
+                    "UPDATE trade_sets SET current_price = ?, updated_at = CURRENT_TIMESTAMP WHERE stock_code = ? AND status = 'OPEN'"
+                )
+                .bind(price)
+                .bind(&stock_code)
+                .execute(pool)
+                .await
+                .ok();
+
                 updated += 1;
             }
             Err(e) => {
