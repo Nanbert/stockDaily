@@ -6,6 +6,7 @@ import type { Position } from '@/types'
 import PageHeader from '@/components/PageHeader'
 import InvestmentTree from '@/components/game/InvestmentTree'
 import { useGameSettings } from '@/store/gameSettingsStore'
+import { usePriceStore } from '@/stores'
 import dayjs from 'dayjs'
 
 const { Title, Paragraph, Text } = Typography
@@ -50,7 +51,7 @@ const renderStopLossCell = (value: number, triggered: boolean, color?: string) =
 )
 
 // 表格列定义 - 根据算法动态生成
-const getStockColumns = (algorithms: AlgorithmInfo[]) => [
+const getStockColumns = (algorithms: AlgorithmInfo[], prices?: Record<string, { price: number }>) => [
   {
     title: '股票',
     key: 'stock',
@@ -73,7 +74,11 @@ const getStockColumns = (algorithms: AlgorithmInfo[]) => [
     dataIndex: 'current_price',
     key: 'current_price',
     width: 160,
-    render: (v: number) => <span style={{ fontWeight: 'bold', fontSize: '16px' }}>{v.toFixed(2)}</span>,
+    render: (_: any, record: PositionStopLoss) => {
+      const cachedPrice = prices?.[record.stock_code]?.price
+      const displayPrice = cachedPrice ?? record.current_price
+      return <span style={{ fontWeight: 'bold', fontSize: '16px' }}>{displayPrice ? displayPrice.toFixed(2) : '--'}</span>
+    },
   },
   ...algorithms.map(algo => ({
     title: algo.name,
@@ -89,9 +94,10 @@ const getStockColumns = (algorithms: AlgorithmInfo[]) => [
 ]
 
 // 计算投资树等级
-const calculateTreeLevel = (position: Position) => {
-  const profitRate = position.current_price
-    ? (position.current_price - position.avg_cost) / position.avg_cost
+const calculateTreeLevel = (position: Position, prices?: Record<string, { price: number }>) => {
+  const effectivePrice = prices?.[position.stock_code]?.price ?? position.current_price
+  const profitRate = effectivePrice
+    ? (effectivePrice - position.avg_cost) / position.avg_cost
     : 0
 
   const profit_score = Math.min(Math.max(profitRate * 5 * 100, 0), 100)
@@ -141,6 +147,7 @@ export default function PositionList() {
   const settingsLoaded = useGameSettings(s => s.loaded)
   const loadSettings = useGameSettings(s => s.load)
   const [treeMap, setTreeMap] = useState<Record<string, any>>({})
+  const prices = usePriceStore(s => s.prices)
 
   useEffect(() => {
     if (!settingsLoaded) {
@@ -154,12 +161,12 @@ export default function PositionList() {
     positionApi.getPositions().then(data => {
       const nextTreeMap: Record<string, any> = {}
       data?.forEach(pos => {
-        const { level, state } = calculateTreeLevel(pos)
+        const { level, state } = calculateTreeLevel(pos, prices)
         nextTreeMap[pos.stock_code] = { ...state, tree_level: level }
       })
       setTreeMap(nextTreeMap)
     })
-  }, [treeEnabled])
+  }, [treeEnabled, prices])
 
   const loadAlgorithms = async () => {
     try {
@@ -302,21 +309,23 @@ export default function PositionList() {
         const algoResults = results[index]
         algoResults.forEach(sz => {
           if (!stockMap.has(sz.stock_code)) {
+            const displayPrice = prices[sz.stock_code]?.price ?? sz.current_price
             stockMap.set(sz.stock_code, {
               stock_code: sz.stock_code,
               stock_name: sz.stock_name,
-              current_price: sz.current_price,
+              current_price: displayPrice,
               date: dayjs().format('YYYY-MM-DD'),
               algorithms: [],
             })
           }
 
           const stock = stockMap.get(sz.stock_code)!
+          const effectivePrice = prices[sz.stock_code]?.price ?? sz.current_price
           stock.algorithms.push({
             algorithm_id: algo.id,
             algorithm_name: algo.name,
             stop_loss_price: sz.stop_loss_price,
-            triggered: sz.current_price <= sz.stop_loss_price,
+            triggered: effectivePrice <= sz.stop_loss_price,
             stop_loss_distance_pct: sz.stop_loss_distance_pct,
           })
         })
@@ -351,7 +360,7 @@ export default function PositionList() {
         loadAllStopLossAdvices()
       }
     }
-  }, [algorithms.length])
+  }, [algorithms.length, prices])
 
 
   const handleApplyParams = () => {
@@ -489,7 +498,7 @@ export default function PositionList() {
                 }
               >
                 <Table
-                  columns={getStockColumns(algorithms)}
+                  columns={getStockColumns(algorithms, prices)}
                   dataSource={[stock]}
                   rowKey="stock_code"
                   pagination={false}

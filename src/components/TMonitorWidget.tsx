@@ -4,6 +4,7 @@ import { ClearOutlined } from '@ant-design/icons'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { gameApi, TMonitorSignal, TMonitorState } from '@/api'
 import TMonitorIcon from './TMonitorIcon'
+import { usePriceStore } from '@/stores'
 
 const REFRESH_INTERVAL = 12 * 1000 // 12秒刷新一次
 const EDGE_THRESHOLD = 50 // 距离边缘多少像素开始吸附
@@ -23,6 +24,7 @@ export default function TMonitorWidget() {
   const [isHovering, setIsHovering] = useState(false)
   const dragStartRef = useRef({ x: 0, y: 0 })
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const prices = usePriceStore(s => s.prices)
 
   // 发送系统通知
   const notify = useCallback(async (title: string, body: string) => {
@@ -422,7 +424,9 @@ export default function TMonitorWidget() {
               在持仓卡片点击"监控做T"开始
             </div>
           ) : (
-            monitoringStocks.map(stock => (
+            monitoringStocks.map(stock => {
+              const displayPrice = prices[stock.stock_code]?.price ?? stock.current_price
+              return (
               <div
                 key={stock.stock_code}
                 style={{
@@ -455,7 +459,7 @@ export default function TMonitorWidget() {
                     {stock.profit_percent >= 0 ? '+' : ''}{stock.profit_percent.toFixed(2)}%
                   </div>
                   <div style={{ fontSize: 10, color: '#999' }}>
-                    ¥{stock.current_price.toFixed(2)}
+                    ¥{displayPrice.toFixed(2)}
                   </div>
                 </div>
                 <Button
@@ -468,7 +472,7 @@ export default function TMonitorWidget() {
                       content: (
                         <InputNumber
                           id={`sell-price-${stock.stock_code}`}
-                          defaultValue={stock.current_price}
+                          defaultValue={displayPrice}
                           step={0.01}
                           style={{ width: '100%' }}
                           min={0}
@@ -476,7 +480,7 @@ export default function TMonitorWidget() {
                       ),
                       onOk: async () => {
                         const input = document.getElementById(`sell-price-${stock.stock_code}`) as HTMLInputElement
-                        const sellPrice = Number(input?.value || stock.current_price)
+                        const sellPrice = Number(input?.value || displayPrice)
                         await handleConfirmSell(stock, sellPrice)
                       },
                     })
@@ -485,7 +489,8 @@ export default function TMonitorWidget() {
                   确认卖出
                 </Button>
               </div>
-            ))
+              );
+            })
           )}
         </div>
 

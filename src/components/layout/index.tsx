@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Layout, Menu, theme, Button, message, Badge } from 'antd'
+import { Layout, Menu, theme, Badge } from 'antd'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
   DashboardOutlined,
@@ -11,11 +11,11 @@ import {
   CheckCircleOutlined,
   FileTextOutlined,
   SafetyOutlined,
-  ReloadOutlined,
   FundProjectionScreenOutlined,
   GoldOutlined,
 } from '@ant-design/icons'
-import { stockPriceApi, positionApi, tradeSetApi, stopLossApi } from '@/api'
+import { positionApi, tradeSetApi, stopLossApi } from '@/api'
+import { usePriceStore } from '@/stores'
 import dayjs from 'dayjs'
 
 const { Sider, Content } = Layout
@@ -33,7 +33,6 @@ interface PositionInfo {
 
 export default function AppLayout({ children }: Props) {
   const [collapsed, setCollapsed] = useState(false)
-  const [refreshing, setRefreshing] = useState(false)
   const [positions, setPositions] = useState<PositionInfo[]>([])
   const [currentTime, setCurrentTime] = useState(dayjs())
   const [pendingCount, setPendingCount] = useState(0)
@@ -43,6 +42,15 @@ export default function AppLayout({ children }: Props) {
   const {
     token: { colorBgContainer },
   } = theme.useToken()
+
+  const prices = usePriceStore(s => s.prices)
+  const startPriceRefresh = usePriceStore(s => s.startAutoRefresh)
+  const stopPriceRefresh = usePriceStore(s => s.stopAutoRefresh)
+
+  useEffect(() => {
+    startPriceRefresh()
+    return () => stopPriceRefresh()
+  }, [startPriceRefresh, stopPriceRefresh])
 
   const siderWidth = collapsed ? 80 : 200
 
@@ -58,7 +66,13 @@ export default function AppLayout({ children }: Props) {
   const loadPositions = async () => {
     try {
       const data = await positionApi.getPositions()
-      setPositions(data || [])
+      const positions = (data || []) as PositionInfo[]
+      const merged = positions.map(p => ({
+        ...p,
+        current_price: prices[p.stock_code]?.price ?? p.current_price,
+        updated_at: prices[p.stock_code]?.timestamp ?? p.updated_at,
+      }))
+      setPositions(merged)
     } catch (e) {
       console.error('加载持仓失败:', e)
     }
@@ -67,6 +81,17 @@ export default function AppLayout({ children }: Props) {
   useEffect(() => {
     loadPositions()
   }, [])
+
+  // 当价格缓存更新时，重新合并持仓价格显示
+  useEffect(() => {
+    if (positions.length === 0) return
+    const merged = positions.map(p => ({
+      ...p,
+      current_price: prices[p.stock_code]?.price ?? p.current_price,
+      updated_at: prices[p.stock_code]?.timestamp ?? p.updated_at,
+    }))
+    setPositions(merged)
+  }, [prices])
 
   // 加载止损触发数量（用默认安全区算法，与止损监控页默认一致）
   const loadStopLossTriggered = async () => {
@@ -150,21 +175,6 @@ export default function AppLayout({ children }: Props) {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
   }, [])
-
-  const handleRefreshPrices = async () => {
-    if (refreshing) return
-    setRefreshing(true)
-    try {
-      const count = await stockPriceApi.refreshAllPrices()
-      await loadPositions()
-      await loadStopLossTriggered()
-      message.success(`已刷新 ${count} 只股票的最新价格`)
-    } catch (e: any) {
-      message.error('刷新价格失败: ' + e)
-    } finally {
-      setRefreshing(false)
-    }
-  }
 
   // 动态菜单项
   const menuItems = [
@@ -291,20 +301,14 @@ export default function AppLayout({ children }: Props) {
           }}
         >
           {collapsed ? (
-            // 折叠状态：只显示时间和刷新按钮
+            // 折叠状态：只显示时间
             <div style={{ padding: '12px', textAlign: 'center' }}>
-              <div style={{ color: 'rgba(255,255,255,0.65)', fontSize: '11px', marginBottom: '8px' }}>
+              <div style={{ color: 'rgba(255,255,255,0.65)', fontSize: '11px' }}>
                 {currentTime.format('HH:mm')}
               </div>
-              <Button
-                type="text"
-                icon={<ReloadOutlined spin={refreshing} />}
-                onClick={handleRefreshPrices}
-                style={{ color: 'rgba(255,255,255,0.85)' }}
-              />
             </div>
           ) : (
-            // 展开状态：显示日期、持仓列表、刷新按钮
+            // 展开状态：显示日期、持仓列表
             <>
               {/* 日期时间 */}
               <div style={{ padding: '8px 12px 8px' }}>
@@ -339,22 +343,6 @@ export default function AppLayout({ children }: Props) {
                 )}
               </div>
 
-              {/* 刷新按钮 */}
-              <div style={{ padding: '8px 12px 12px' }}>
-                <Button
-                  type="text"
-                  icon={<ReloadOutlined spin={refreshing} />}
-                  onClick={handleRefreshPrices}
-                  block
-                  style={{
-                    color: 'rgba(255,255,255,0.65)',
-                    height: '28px',
-                    fontSize: '12px',
-                  }}
-                >
-                  刷新价格
-                </Button>
-              </div>
             </>
           )}
         </div>

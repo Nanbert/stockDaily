@@ -15,6 +15,7 @@ import { statsApi, positionApi, tradeSetApi, TreeState, gameApi, TMonitorType } 
 import type { BasicStats, Position } from '@/types'
 import type { PositionDashboardStats } from '@/api/tradeSet'
 import InvestmentTree from '@/components/game/InvestmentTree'
+import { usePriceStore } from '@/stores'
 
 const { Text } = Typography
 
@@ -27,14 +28,16 @@ interface StockDashboardData {
 }
 
 // 计算投资树等级
-const calculateTreeLevel = (position: Position): { level: number; state: TreeState } => {
-  const profitRate = position.current_price
-    ? (position.current_price - position.avg_cost) / position.avg_cost
+const calculateTreeLevel = (position: Position, prices?: Record<string, { price: number }>): { level: number; state: TreeState } => {
+  const effectivePrice = prices?.[position.stock_code]?.price ?? position.current_price
+  const profitRate = effectivePrice
+    ? (effectivePrice - position.avg_cost) / position.avg_cost
     : 0
 
   // 计算各项得分 (和后端逻辑一致)
   const profitScore = Math.min(Math.max(profitRate * 5 * 100, 0), 100)
-  const tScore = Math.min(position.t_success_count * 6.67, 100)
+  const t_net_success = 2 * position.t_success_count - position.t_count
+  const tScore = t_net_success > 0 ? Math.min(t_net_success * 10, 100) : 0
 
   // 计算持仓天数
   let holdDays = 0
@@ -78,6 +81,7 @@ export default function Dashboard() {
   const [buyPriceModalVisible, setBuyPriceModalVisible] = useState(false)
   const [selectedStock, setSelectedStock] = useState<StockDashboardData | null>(null)
   const [buyPriceForm] = Form.useForm()
+  const prices = usePriceStore(s => s.prices)
 
   // 游戏化功能默认开启
   useEffect(() => {
@@ -148,8 +152,9 @@ export default function Dashboard() {
   const handleStartMonitor = (stock: StockDashboardData) => {
     setSelectedStock(stock)
     const position = positions.find(p => p.stock_code === stock.stockCode)
+    const effectivePrice = position ? (prices[position.stock_code]?.price ?? position.current_price) : 0
     buyPriceForm.setFieldsValue({
-      buyPrice: position?.current_price || 0,
+      buyPrice: effectivePrice || 0,
       buyQuantity: position?.quantity || 100,
     })
     setBuyPriceModalVisible(true)
@@ -191,8 +196,9 @@ export default function Dashboard() {
   const totalInvestment = positions.reduce((sum, p) => sum + p.total_investment, 0)
   const totalTPnl = positions.reduce((sum, p) => sum + p.total_t_pnl, 0)
   const totalFloatingPnl = positions.reduce((sum, p) => {
-    if (!p.current_price) return sum
-    return sum + (p.current_price - p.avg_cost) * p.quantity
+    const effectivePrice = prices[p.stock_code]?.price ?? p.current_price
+    if (!effectivePrice) return sum
+    return sum + (effectivePrice - p.avg_cost) * p.quantity
   }, 0)
 
   if (loading) {
@@ -338,7 +344,7 @@ export default function Dashboard() {
                 {gameEnabled && positions.find(p => p.stock_code === stock.stockCode) && (
                   (() => {
                     const pos = positions.find(p => p.stock_code === stock.stockCode)!
-                    const { level, state } = calculateTreeLevel(pos)
+                    const { level, state } = calculateTreeLevel(pos, prices)
                     return (
                       <InvestmentTree
                         level={level}

@@ -6,6 +6,7 @@ import RegretHistoryTable from '@/components/game/RegretHistoryTable';
 import BadgeUnlockModal from '@/components/game/BadgeUnlockModal';
 import { positionApi, gameApi } from '@/api';
 import type { Position } from '@/types';
+import { usePriceStore } from '@/stores';
 
 // 徽章解锁条件定义
 const BADGE_CONDITIONS: Record<string, string> = {
@@ -33,9 +34,10 @@ const BADGE_CONDITIONS: Record<string, string> = {
 };
 
 // 计算投资树等级
-const calculateTreeLevel = (position: Position) => {
-  const profitRate = position.current_price
-    ? (position.current_price - position.avg_cost) / position.avg_cost
+const calculateTreeLevel = (position: Position, prices?: Record<string, { price: number }>) => {
+  const effectivePrice = prices?.[position.stock_code]?.price ?? position.current_price;
+  const profitRate = effectivePrice
+    ? (effectivePrice - position.avg_cost) / position.avg_cost
     : 0;
 
   // 计算各项得分
@@ -83,6 +85,7 @@ export default function FarmPage() {
   const [loading, setLoading] = useState(true);
   const [badges, setBadges] = useState<any[]>([]);
   const [modalVisible, setModalVisible] = useState(false);
+  const prices = usePriceStore(s => s.prices);
 
   useEffect(() => {
     loadData();
@@ -116,7 +119,7 @@ export default function FarmPage() {
     }
   };
 
-  const treeResult = selectedPosition ? calculateTreeLevel(selectedPosition) : null;
+  const treeResult = selectedPosition ? calculateTreeLevel(selectedPosition, prices) : null;
 
   // 计算做T净成功次数
   const getTNetSuccess = (position: Position) => {
@@ -232,9 +235,10 @@ export default function FarmPage() {
             ) : (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center' }}>
                 {positions.map((item) => {
-                  const result = calculateTreeLevel(item);
-                  const currentProfit = item.current_price
-                    ? ((item.current_price - item.avg_cost) / item.avg_cost) * 100
+                  const result = calculateTreeLevel(item, prices);
+                  const effectivePrice = prices[item.stock_code]?.price ?? item.current_price;
+                  const currentProfit = effectivePrice
+                    ? ((effectivePrice - item.avg_cost) / item.avg_cost) * 100
                     : 0;
                   const tNet = getTNetSuccess(item);
 
@@ -301,7 +305,7 @@ export default function FarmPage() {
             {(() => {
               // 计算农场总经验 = 所有树的分数之和
               const totalXP = positions.reduce((sum, p) => {
-                const result = calculateTreeLevel(p);
+                const result = calculateTreeLevel(p, prices);
                 return sum + result.state.total_score;
               }, 0);
 

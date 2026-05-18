@@ -127,7 +127,10 @@ async fn main() {
                 tracing::info!("Initializing database at: {}", db_path_str);
 
                 match db::init_db_pool(&db_path_str).await {
-                    Ok(_) => tracing::info!("Database initialized successfully"),
+                    Ok(_) => {
+                        tracing::info!("Database initialized successfully");
+                        crate::services::price_cache_service::spawn_price_cache_refresher();
+                    }
                     Err(e) => tracing::error!("Failed to initialize database: {}", e),
                 }
             });
@@ -168,6 +171,7 @@ async fn main() {
             commands::trade_set::get_market_analysis_pending_status,
             commands::trade_set::get_position_dashboard_stats,
             commands::stock_price::refresh_all_stock_prices,
+            commands::stock_price::get_cached_prices,
             commands::config::get_fee_config,
             commands::config::update_fee_config,
             commands::config::get_bool_config,

@@ -1,7 +1,9 @@
 import { callApi } from './client'
 
 export const stockPriceApi = {
-  /** 刷新所有持仓股票的最新价格（从真实API获取，更新数据库） */
+  getCachedPrices: (): Promise<Record<string, { price: number; timestamp: string; stock_name: string }>> =>
+    callApi('get_cached_prices'),
+
   refreshAllPrices: (): Promise<number> =>
     callApi('refresh_all_stock_prices'),
 }
