@@ -316,22 +316,28 @@ export default function TMonitorWidget() {
       if (quoteTimerRef.current) {
         clearTimeout(quoteTimerRef.current)
       }
-      // 随机 2-5 分钟后展示 quote
-      const delay = (2 + Math.random() * 3) * 60 * 1000
+      // 随机 30-90 秒后展示 quote
+      const delay = (30 + Math.random() * 60) * 1000
+      console.log('[T仔 quote] 用户活跃，将在 %d 秒后展示 quote', delay / 1000)
       quoteTimerRef.current = setTimeout(async () => {
         isUserActiveRef.current = false
         // 仅在没有新信号且无监控中股票时展示
         if (signals.length === 0 && monitoringStocks.length === 0) {
           try {
+            console.log('[T仔 quote] 尝试获取随机 quote')
             const q = await quoteApi.getRandomQuote()
+            console.log('[T仔 quote] 获取结果:', q)
             if (q) {
+              console.log('[T仔 quote] 展示 quote:', q.content)
               setShowingQuote(q.content)
               // 气泡显示 4 秒后消失
               setTimeout(() => setShowingQuote(null), 4000)
             }
-          } catch {
-            // 静默失败，不影响主功能
+          } catch (e) {
+            console.error('[T仔 quote] 获取失败:', e)
           }
+        } else {
+          console.log('[T仔 quote] 被阻断: signals=%d, monitoring=%d', signals.length, monitoringStocks.length)
         }
         quoteTimerRef.current = null
       }, delay)
