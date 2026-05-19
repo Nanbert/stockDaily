@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Card, Row, Col, Progress, Space, Tag, Button, Tooltip, Modal } from 'antd';
-import { TrophyOutlined, ThunderboltOutlined, ClockCircleOutlined, StarOutlined } from '@ant-design/icons';
+import { Card, Row, Col, Progress, Space, Tag, Button, Tooltip, Modal, Input, message } from 'antd';
+import { TrophyOutlined, ThunderboltOutlined, ClockCircleOutlined, StarOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import InvestmentTreeLarge from '@/components/game/InvestmentTreeLarge';
 import RegretHistoryTable from '@/components/game/RegretHistoryTable';
 import BadgeUnlockModal from '@/components/game/BadgeUnlockModal';
-import { positionApi, gameApi } from '@/api';
+import { positionApi, gameApi, quoteApi } from '@/api';
 import type { Position } from '@/types';
+import type { Quote } from '@/api';
 import { usePriceStore } from '@/stores';
 
 // 徽章解锁条件定义
@@ -85,6 +86,44 @@ export default function FarmPage() {
   const [loading, setLoading] = useState(true);
   const [badges, setBadges] = useState<any[]>([]);
   const [modalVisible, setModalVisible] = useState(false);
+  const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [newQuoteText, setNewQuoteText] = useState('');
+
+  const loadQuotes = async () => {
+    try {
+      const data = await quoteApi.getQuotes();
+      setQuotes(data || []);
+    } catch (e) {
+      console.error('加载 quote 失败:', e);
+    }
+  };
+
+  useEffect(() => {
+    loadQuotes();
+  }, []);
+
+  const handleAddQuote = async () => {
+    if (!newQuoteText.trim()) return;
+    try {
+      await quoteApi.createQuote(newQuoteText.trim());
+      setNewQuoteText('');
+      await loadQuotes();
+      message.success('添加成功');
+    } catch (e) {
+      message.error('添加失败');
+    }
+  };
+
+  const handleDeleteQuote = async (id: number) => {
+    try {
+      await quoteApi.deleteQuote(id);
+      await loadQuotes();
+      message.success('删除成功');
+    } catch (e) {
+      message.error('删除失败');
+    }
+  };
+
   const prices = usePriceStore(s => s.prices);
 
   useEffect(() => {
@@ -488,6 +527,70 @@ export default function FarmPage() {
           </Card>
         </Col>
       </Row>
+
+      {/* T仔的智慧罐子 */}
+      <Card
+        title="🍯 T仔的智慧罐子"
+        extra={
+          <span style={{ color: '#999', fontSize: '12px' }}>
+            共 {quotes.length} 条
+          </span>
+        }
+        style={{ marginTop: 24 }}
+      >
+        <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
+          <Input
+            placeholder="输入投资格言..."
+            value={newQuoteText}
+            onChange={(e) => setNewQuoteText(e.target.value)}
+            onPressEnter={handleAddQuote}
+            maxLength={200}
+            style={{ flex: 1 }}
+          />
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={handleAddQuote}
+            disabled={!newQuoteText.trim()}
+          >
+            添加
+          </Button>
+        </div>
+
+        {quotes.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '20px', color: '#999', fontSize: '13px' }}>
+            还没有智慧格言，快来添加第一条吧！
+          </div>
+        ) : (
+          <Row gutter={[12, 12]}>
+            {quotes.map((q) => (
+              <Col span={8} key={q.id}>
+                <div
+                  style={{
+                    padding: '12px 16px',
+                    background: '#fffbe6',
+                    borderRadius: '8px',
+                    border: '1px solid #ffe58f',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    fontSize: '13px',
+                  }}
+                >
+                  <span style={{ flex: 1, marginRight: 8 }}>{q.content}</span>
+                  <Button
+                    type="text"
+                    danger
+                    size="small"
+                    icon={<DeleteOutlined />}
+                    onClick={() => handleDeleteQuote(q.id)}
+                  />
+                </div>
+              </Col>
+            ))}
+          </Row>
+        )}
+      </Card>
 
       {/* 后悔记录 */}
       <RegretHistoryTable />
