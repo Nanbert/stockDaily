@@ -10,3 +10,4 @@ pub mod stop_loss;
 pub mod screener;
 pub mod game;
 pub mod t_monitor;
+pub mod quote;

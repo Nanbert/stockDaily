@@ -144,7 +144,6 @@ async fn main() {
             commands::trade::update_trade,
             commands::trade::delete_trade,
             commands::position::get_positions,
-            commands::position::update_position_price,
             commands::position::get_position_by_code,
             commands::t_trade::get_t_trade_pairs,
             commands::t_trade::get_t_trade_pairs_by_set,
@@ -213,6 +212,10 @@ async fn main() {
             commands::t_monitor::t_monitor_confirm_buy_price,
             commands::t_monitor::t_monitor_confirm_sell,
             commands::t_monitor::t_monitor_clear_all,
+            commands::quote::get_quotes,
+            commands::quote::get_random_quote,
+            commands::quote::create_quote,
+            commands::quote::delete_quote,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
