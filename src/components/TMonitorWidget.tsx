@@ -310,7 +310,7 @@ export default function TMonitorWidget() {
   // 定时随机展示 quote（不检测用户活跃，低优先级：有信号或监控股票时不显示）
   useEffect(() => {
     const scheduleQuote = () => {
-      const delay = (10 + Math.random() * 10) * 1000
+      const delay = 90 * 1000
       quoteTimerRef.current = setTimeout(async () => {
         // 仅在无新信号且无监控中股票时展示（低优先级）
         if (signals.length === 0 && monitoringStocks.length === 0) {
