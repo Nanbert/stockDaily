@@ -37,7 +37,6 @@ export default function TMonitorWidget() {
 
   // Quote 气泡展示
   const [showingQuote, setShowingQuote] = useState<string | null>(null)
-  const isUserActiveRef = useRef(false)
   const quoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // T 仔提示弹窗状态
@@ -308,43 +307,29 @@ export default function TMonitorWidget() {
     }
   }, [])
 
-  // 用户活跃检测：监听 mousemove/click/scroll，随机展示 quote
+  // 定时随机展示 quote（不检测用户活跃，低优先级：有信号或监控股票时不显示）
   useEffect(() => {
-    const markActive = () => {
-      isUserActiveRef.current = true
-      // 如果已有定时器，清除并重置
-      if (quoteTimerRef.current) {
-        clearTimeout(quoteTimerRef.current)
-      }
-      // 随机 10-20 秒后展示 quote
+    const scheduleQuote = () => {
       const delay = (10 + Math.random() * 10) * 1000
       quoteTimerRef.current = setTimeout(async () => {
-        isUserActiveRef.current = false
-        // 仅在没有新信号且无监控中股票时展示
+        // 仅在无新信号且无监控中股票时展示（低优先级）
         if (signals.length === 0 && monitoringStocks.length === 0) {
           try {
             const q = await quoteApi.getRandomQuote()
             if (q) {
               setShowingQuote(q.content)
-              // 气泡显示 4 秒后消失
               setTimeout(() => setShowingQuote(null), 4000)
             }
           } catch {
-            // 静默失败，不影响主功能
+            // 静默失败
           }
         }
-        quoteTimerRef.current = null
+        scheduleQuote() // 循环调度
       }, delay)
     }
-
-    window.addEventListener('mousemove', markActive, { passive: true })
-    window.addEventListener('click', markActive, { passive: true })
-    window.addEventListener('scroll', markActive, { passive: true })
+    scheduleQuote()
 
     return () => {
-      window.removeEventListener('mousemove', markActive)
-      window.removeEventListener('click', markActive)
-      window.removeEventListener('scroll', markActive)
       if (quoteTimerRef.current) clearTimeout(quoteTimerRef.current)
     }
   }, [signals.length, monitoringStocks.length])
