@@ -424,16 +424,18 @@ export default function TMonitorWidget() {
               left: '50%',
               transform: 'translateX(-50%)',
               marginBottom: '8px',
-              maxWidth: '360px',
-              padding: '8px 12px',
+              width: '360px',
+              maxWidth: 'calc(100vw - 40px)',
+              padding: '12px 16px',
               background: '#fffbe6',
               border: '1px solid #ffe58f',
               borderRadius: '8px',
-              fontSize: '13px',
-              lineHeight: '1.5',
+              fontSize: '14px',
+              lineHeight: '1.6',
               color: '#333',
               boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
               textAlign: 'center',
+              wordBreak: 'break-word',
             }}
           >
             {showingQuote}

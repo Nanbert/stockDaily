@@ -204,7 +204,6 @@ pub struct Position {
     pub total_t_pnl: f64,
     pub t_count: i64,
     pub t_success_count: i64,
-    pub current_price: Option<f64>,
     pub first_buy_date: Option<String>,
     pub last_trade_date: Option<String>,
     pub created_at: String,
@@ -304,7 +303,6 @@ pub struct TradeSet {
     pub buy_count: i64,                       // 买入次数
     pub sell_count: i64,                      // 卖出次数
     pub hold_days: i64,                       // 持仓天数（平仓时计算）
-    pub current_price: Option<f64>,           // 当前价格
     pub notes: Option<String>,
     pub indicator_stats: Option<String>,      // 技术指标统计（JSON格式）
     pub created_at: String,
@@ -668,4 +666,15 @@ pub struct TreeState {
     pub hold_days: i64,
     pub t_success_count: i64,
     pub profit_rate: f64,
+}
+
+// ========== Quote 系统 ==========
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct Quote {
+    pub id: i64,
+    pub content: String,
+    pub is_active: bool,
+    pub created_at: String,
 }
