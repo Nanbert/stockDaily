@@ -1,13 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Card, Row, Col, Progress, Space, Tag, Button, Tooltip, Modal, Input, message, Table, Form, Select, DatePicker, Popconfirm, Spin } from 'antd';
-import { TrophyOutlined, ThunderboltOutlined, ClockCircleOutlined, StarOutlined, PlusOutlined, DeleteOutlined, EditOutlined, EyeOutlined } from '@ant-design/icons';
-import dayjs from 'dayjs';
+import { Card, Row, Col, Progress, Space, Tag, Button, Tooltip, Modal, Input, message } from 'antd';
+import { TrophyOutlined, ThunderboltOutlined, ClockCircleOutlined, StarOutlined, PlusOutlined, DeleteOutlined } from '@ant-design/icons';
 import InvestmentTreeLarge from '@/components/game/InvestmentTreeLarge';
 import RegretHistoryTable from '@/components/game/RegretHistoryTable';
 import BadgeUnlockModal from '@/components/game/BadgeUnlockModal';
-import { positionApi, gameApi, quoteApi, journalApi, getJournalTypeLabel } from '@/api';
+import { positionApi, gameApi, quoteApi } from '@/api';
 import type { Position } from '@/types';
-import type { TradeJournal, CreateJournalDto, Quote } from '@/api';
+import type { Quote } from '@/api';
 import { usePriceStore } from '@/stores';
 
 // 徽章解锁条件定义
@@ -127,154 +126,6 @@ export default function FarmPage() {
 
   const prices = usePriceStore(s => s.prices);
 
-  // 交易日志状态
-  const [journals, setJournals] = useState<TradeJournal[]>([]);
-  const [journalLoading, setJournalLoading] = useState(false);
-  const [isJournalModalOpen, setIsJournalModalOpen] = useState(false);
-  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const [viewJournal, setViewJournal] = useState<TradeJournal | null>(null);
-  const [editingJournal, setEditingJournal] = useState<TradeJournal | null>(null);
-  const [journalForm] = Form.useForm();
-
-  const loadJournals = async () => {
-    setJournalLoading(true);
-    try {
-      const data = await journalApi.getJournals({});
-      setJournals(data || []);
-    } catch (e) {
-      console.error('加载交易日志失败:', e);
-    } finally {
-      setJournalLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadJournals();
-  }, []);
-
-  const handleAddJournal = () => {
-    setEditingJournal(null);
-    journalForm.resetFields();
-    journalForm.setFieldsValue({
-      journalDate: dayjs(),
-      journalType: 'GENERAL',
-    });
-    setIsJournalModalOpen(true);
-  };
-
-  const handleEditJournal = (record: TradeJournal) => {
-    setEditingJournal(record);
-    journalForm.setFieldsValue({
-      title: record.title,
-      content: record.content,
-      stockCode: record.stockCode,
-      stockName: record.stockName,
-      journalType: record.journalType,
-      tags: record.tags,
-      emotionScore: record.emotionScore,
-      executionScore: record.executionScore,
-      actionItems: record.actionItems,
-      journalDate: dayjs(record.journalDate),
-    });
-    setIsJournalModalOpen(true);
-  };
-
-  const handleViewJournal = (record: TradeJournal) => {
-    setViewJournal(record);
-    setIsViewModalOpen(true);
-  };
-
-  const handleDeleteJournal = async (id: number) => {
-    try {
-      await journalApi.deleteJournal(id);
-      message.success('删除成功');
-      loadJournals();
-    } catch (e) {
-      message.error('删除失败');
-    }
-  };
-
-  const handleJournalSubmit = async (values: any) => {
-    try {
-      const dto: CreateJournalDto = {
-        ...values,
-        journalDate: values.journalDate.format('YYYY-MM-DD'),
-        tags: values.tags ? values.tags.join(',') : undefined,
-      };
-
-      if (editingJournal) {
-        await journalApi.updateJournal(editingJournal.id, dto);
-        message.success('更新成功');
-      } else {
-        await journalApi.createJournal(dto);
-        message.success('添加成功');
-      }
-
-      setIsJournalModalOpen(false);
-      setEditingJournal(null);
-      journalForm.resetFields();
-      loadJournals();
-    } catch (e) {
-      message.error('保存失败: ' + e);
-    }
-  };
-
-  const journalColumns = [
-    {
-      title: '日期',
-      dataIndex: 'journalDate',
-      key: 'journalDate',
-      width: 120,
-      sorter: (a: TradeJournal, b: TradeJournal) => a.journalDate.localeCompare(b.journalDate),
-    },
-    {
-      title: '标题',
-      dataIndex: 'title',
-      key: 'title',
-    },
-    {
-      title: '类型',
-      dataIndex: 'journalType',
-      key: 'journalType',
-      width: 120,
-      render: (type: string) => (
-        <Tag color={type === 'GENERAL' ? 'default' : 'blue'}>
-          {getJournalTypeLabel(type)}
-        </Tag>
-      ),
-    },
-    {
-      title: '股票',
-      dataIndex: 'stockName',
-      key: 'stockName',
-      width: 100,
-      render: (name: string, record: TradeJournal) => name || record.stockCode || '-',
-    },
-    {
-      title: '操作',
-      key: 'action',
-      width: 180,
-      render: (_: any, record: TradeJournal) => (
-        <Space>
-          <Button type="text" icon={<EyeOutlined />} onClick={() => handleViewJournal(record)}>
-            查看
-          </Button>
-          <Button type="text" icon={<EditOutlined />} onClick={() => handleEditJournal(record)}>
-            编辑
-          </Button>
-          <Popconfirm
-            title="确定要删除这条日志吗？"
-            onConfirm={() => handleDeleteJournal(record.id)}
-            okText="确定"
-            cancelText="取消"
-          >
-            <Button type="text" danger>删除</Button>
-          </Popconfirm>
-        </Space>
-      ),
-    },
-  ];
-
   useEffect(() => {
     loadData();
   }, []);
@@ -362,7 +213,82 @@ export default function FarmPage() {
         🌳 我的投资农场
       </h1>
 
-      <Row gutter={[24, 24]}>
+      {/* 我的森林 - 顶部独占一行 */}
+      <Card
+        title="🌲 我的森林"
+        extra={<span style={{ color: '#999', fontSize: '12px' }}>共 {positions.length} 棵树</span>}
+      >
+        {positions.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '40px', color: '#999' }}>
+            <div style={{ fontSize: '48px', marginBottom: '16px' }}>🌱</div>
+            <div>还没有持仓，快去种下你的第一棵树吧！</div>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center' }}>
+            {positions.map((item) => {
+              const result = calculateTreeLevel(item, prices);
+              const effectivePrice = prices[item.stock_code]?.price ?? item.current_price;
+              const currentProfit = effectivePrice
+                ? ((effectivePrice - item.avg_cost) / item.avg_cost) * 100
+                : 0;
+              const tNet = getTNetSuccess(item);
+
+              return (
+                <Tooltip key={item.stock_code} title={`${item.stock_name}\nLv.${result.level} | ${currentProfit >= 0 ? '+' : ''}${currentProfit.toFixed(2)}%`}>
+                  <div
+                    onClick={() => setSelectedPosition(item)}
+                    style={{
+                      width: '120px',
+                      padding: '16px 8px',
+                      background: selectedPosition?.stock_code === item.stock_code
+                        ? '#e6f7ff'
+                        : '#fafafa',
+                      borderRadius: '12px',
+                      textAlign: 'center',
+                      cursor: 'pointer',
+                      border: selectedPosition?.stock_code === item.stock_code
+                        ? '2px solid #91d5ff'
+                        : '2px solid transparent',
+                      transition: 'all 0.2s',
+                    }}
+                  >
+                    <div style={{ fontSize: '40px', marginBottom: '8px' }}>
+                      {['🌱', '🌿', '🌳', '🌲', '🏔️'][result.level - 1]}
+                    </div>
+                    <div style={{
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}>
+                      {item.stock_name}
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#999', marginTop: '4px' }}>
+                      Lv.{result.level}
+                    </div>
+                    <div style={{
+                      fontSize: '11px',
+                      color: currentProfit >= 0 ? '#52c41a' : '#ff4d4f',
+                      marginTop: '2px',
+                      fontWeight: 'bold',
+                    }}>
+                      {currentProfit >= 0 ? '+' : ''}{currentProfit.toFixed(1)}%
+                    </div>
+                    {tNet !== 0 && (
+                      <div style={{ fontSize: '14px', marginTop: '4px' }}>
+                        {tNet > 0 ? `🐝×${tNet}` : `🐛×${Math.abs(tNet)}`}
+                      </div>
+                    )}
+                  </div>
+                </Tooltip>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      <Row gutter={[24, 24]} style={{ marginTop: 24 }}>
         {/* 左侧 - 主投资树 */}
         <Col span={12}>
           <Card
@@ -409,81 +335,6 @@ export default function FarmPage() {
             )}
           </Card>
 
-          {/* 我的森林 - 所有持仓小树 */}
-          <Card
-            title="🌲 我的森林"
-            style={{ marginTop: '24px' }}
-            extra={<span style={{ color: '#999', fontSize: '12px' }}>共 {positions.length} 棵树</span>}
-          >
-            {positions.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '40px', color: '#999' }}>
-                <div style={{ fontSize: '48px', marginBottom: '16px' }}>🌱</div>
-                <div>还没有持仓，快去种下你的第一棵树吧！</div>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center' }}>
-                {positions.map((item) => {
-                  const result = calculateTreeLevel(item, prices);
-                  const effectivePrice = prices[item.stock_code]?.price ?? item.current_price;
-                  const currentProfit = effectivePrice
-                    ? ((effectivePrice - item.avg_cost) / item.avg_cost) * 100
-                    : 0;
-                  const tNet = getTNetSuccess(item);
-
-                  return (
-                    <Tooltip key={item.stock_code} title={`${item.stock_name}\nLv.${result.level} | ${currentProfit >= 0 ? '+' : ''}${currentProfit.toFixed(2)}%`}>
-                      <div
-                        onClick={() => setSelectedPosition(item)}
-                        style={{
-                          width: '120px',
-                          padding: '16px 8px',
-                          background: selectedPosition?.stock_code === item.stock_code
-                            ? '#e6f7ff'
-                            : '#fafafa',
-                          borderRadius: '12px',
-                          textAlign: 'center',
-                          cursor: 'pointer',
-                          border: selectedPosition?.stock_code === item.stock_code
-                            ? '2px solid #91d5ff'
-                            : '2px solid transparent',
-                          transition: 'all 0.2s',
-                        }}
-                      >
-                        <div style={{ fontSize: '40px', marginBottom: '8px' }}>
-                          {['🌱', '🌿', '🌳', '🌲', '🏔️'][result.level - 1]}
-                        </div>
-                        <div style={{
-                          fontSize: '12px',
-                          fontWeight: 'bold',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                        }}>
-                          {item.stock_name}
-                        </div>
-                        <div style={{ fontSize: '11px', color: '#999', marginTop: '4px' }}>
-                          Lv.{result.level}
-                        </div>
-                        <div style={{
-                          fontSize: '11px',
-                          color: currentProfit >= 0 ? '#52c41a' : '#ff4d4f',
-                          marginTop: '2px',
-                          fontWeight: 'bold',
-                        }}>
-                          {currentProfit >= 0 ? '+' : ''}{currentProfit.toFixed(1)}%
-                        </div>
-                        {tNet !== 0 && (
-                          <div style={{ fontSize: '14px', marginTop: '4px' }}>
-                            {tNet > 0 ? `🐝×${tNet}` : `🐛×${Math.abs(tNet)}`}
-                          </div>
-                        )}
-                      </div>
-                    </Tooltip>
-                  );
-                })}
-              </div>
-            )}
-          </Card>
         </Col>
 
         {/* 右侧 - 数据面板 */}
@@ -741,27 +592,6 @@ export default function FarmPage() {
         )}
       </Card>
 
-      {/* 种植手札 - 交易日志 */}
-      <Card
-        title="📖 种植手札"
-        extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleAddJournal}>
-            新建日志
-          </Button>
-        }
-        style={{ marginTop: 24 }}
-      >
-        <Spin spinning={journalLoading}>
-          <Table
-            columns={journalColumns}
-            dataSource={journals}
-            rowKey="id"
-            pagination={{ pageSize: 5, showSizeChanger: false, showQuickJumper: true }}
-            size="small"
-          />
-        </Spin>
-      </Card>
-
       {/* 后悔记录 */}
       <RegretHistoryTable />
 
@@ -817,79 +647,6 @@ export default function FarmPage() {
 
       {/* 徽章解锁弹窗 */}
       <BadgeUnlockModal />
-
-      {/* 新建/编辑日志弹窗 */}
-      <Modal
-        title={editingJournal ? '编辑日志' : '新建日志'}
-        open={isJournalModalOpen}
-        onCancel={() => { setIsJournalModalOpen(false); setEditingJournal(null); journalForm.resetFields(); }}
-        onOk={() => journalForm.submit()}
-        width={600}
-      >
-        <Form form={journalForm} layout="vertical" onFinish={handleJournalSubmit}>
-          <Form.Item name="title" label="标题" rules={[{ required: true, message: '请输入标题' }]}>
-            <Input placeholder="输入日志标题" />
-          </Form.Item>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item name="journalDate" label="日期" rules={[{ required: true, message: '请选择日期' }]}>
-                <DatePicker style={{ width: '100%' }} />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="journalType" label="类型" rules={[{ required: true, message: '请选择类型' }]}>
-                <Select
-                  options={[
-                    { value: 'BUY_ANALYSIS', label: '买入分析' },
-                    { value: 'HOLD_OBSERVATION', label: '持仓观察' },
-                    { value: 'SELL_REFLECTION', label: '卖出反思' },
-                    { value: 'DAILY_REVIEW', label: '每日复盘' },
-                    { value: 'GENERAL', label: '通用' },
-                  ]}
-                />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Form.Item name="content" label="内容" rules={[{ required: true, message: '请输入内容' }]}>
-            <Input.TextArea rows={6} placeholder="记录你的交易想法..." />
-          </Form.Item>
-          <Form.Item name="tags" label="标签">
-            <Select mode="tags" placeholder="输入标签，回车添加" />
-          </Form.Item>
-        </Form>
-      </Modal>
-
-      {/* 查看日志详情弹窗 */}
-      <Modal
-        title="日志详情"
-        open={isViewModalOpen}
-        onCancel={() => { setIsViewModalOpen(false); setViewJournal(null); }}
-        footer={null}
-        width={600}
-      >
-        {viewJournal && (
-          <div>
-            <p><strong>日期：</strong>{viewJournal.journalDate}</p>
-            <p><strong>类型：</strong>{getJournalTypeLabel(viewJournal.journalType)}</p>
-            {viewJournal.stockName && <p><strong>股票：</strong>{viewJournal.stockName}</p>}
-            <p><strong>标题：</strong>{viewJournal.title}</p>
-            <p><strong>内容：</strong></p>
-            <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.8, padding: '12px', background: '#fafafa', borderRadius: '4px' }}>
-              {viewJournal.content}
-            </div>
-            {viewJournal.tags && (
-              <div style={{ marginTop: 12 }}>
-                <strong>标签：</strong>
-                <Space wrap>
-                  {viewJournal.tags.split(',').map((tag: string, i: number) => (
-                    <Tag key={i}>{tag.trim()}</Tag>
-                  ))}
-                </Space>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }
