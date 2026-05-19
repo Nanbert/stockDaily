@@ -15,8 +15,3 @@ pub async fn get_position_by_code(stock_code: String) -> Result<Position> {
     position_service::get_position_by_code(pool, &stock_code).await
 }
 
-#[tauri::command]
-pub async fn update_position_price(stock_code: String, current_price: f64) -> Result<Position> {
-    let pool = get_db_pool()?;
-    position_service::update_position_price(pool, &stock_code, current_price).await
-}

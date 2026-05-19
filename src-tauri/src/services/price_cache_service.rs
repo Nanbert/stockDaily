@@ -41,7 +41,7 @@ async fn refresh_cache_once() -> Result<usize> {
     };
 
     let positions: Vec<(String, String)> = match sqlx::query_as(
-        "SELECT stock_code, stock_name FROM positions ORDER BY created_at"
+        "SELECT stock_code, stock_name FROM trade_sets WHERE status = 'OPEN' ORDER BY created_at"
     )
     .fetch_all(pool)
     .await
@@ -59,7 +59,7 @@ async fn refresh_cache_once() -> Result<usize> {
     for (stock_code, stock_name) in positions {
         match fetch_latest_price(&stock_code).await {
             Ok(price) if price > 0.0 => {
-                let now = chrono::Local::now().format("%H:%M:%S").to_string();
+                let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
                 cache.lock().unwrap().insert(stock_code.clone(), CachedPrice {
                     price,
                     timestamp: now,

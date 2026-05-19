@@ -183,7 +183,7 @@ export default function SignalTracker() {
   const loadData = async () => {
     setLoading(true)
     try {
-      const sets = await tradeSetApi.getAllTradeSets()
+      const sets = await tradeSetApi.getAllTradeSets('OPEN')
       setTradeSets(sets || [])
 
       const signalsPromises = sets.map(set => tradeSetApi.getIndicatorSignals(set.id))

@@ -8,6 +8,7 @@ import { positionApi, gameApi, quoteApi } from '@/api';
 import type { Position } from '@/types';
 import type { Quote } from '@/api';
 import { usePriceStore } from '@/stores';
+import { calculateTreeLevel } from '@/utils/treeLevel';
 
 // 徽章解锁条件定义
 const BADGE_CONDITIONS: Record<string, string> = {
@@ -32,52 +33,6 @@ const BADGE_CONDITIONS: Record<string, string> = {
   'ten_k_profit': '累计做T总盈利超10000元',
   'collector': '获得15个不同徽章',
   'farm_owner': '同时持有5棵Lv.3以上的投资树',
-};
-
-// 计算投资树等级
-const calculateTreeLevel = (position: Position, prices?: Record<string, { price: number }>) => {
-  const effectivePrice = prices?.[position.stock_code]?.price ?? position.current_price;
-  const profitRate = effectivePrice
-    ? (effectivePrice - position.avg_cost) / position.avg_cost
-    : 0;
-
-  // 计算各项得分
-  const profit_score = Math.min(Math.max(profitRate * 5 * 100, 0), 100);
-
-  // 做T净成功次数 = 2*成功 - 总次数
-  const t_net_success = 2 * position.t_success_count - position.t_count;
-  // 净失败时得分 = 0，只有净成功才得分
-  const t_score = t_net_success > 0 ? Math.min(t_net_success * 10, 100) : 0;
-
-  let hold_days = 0;
-  if (position.first_buy_date) {
-    const start = new Date(position.first_buy_date);
-    const now = new Date();
-    hold_days = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
-  }
-  const time_score = Math.min(hold_days * 1.33, 100);
-
-  const total_score = profit_score * 0.5 + t_score * 0.3 + time_score * 0.2;
-
-  let level = 1;
-  if (total_score > 20) level = 2;
-  if (total_score > 40) level = 3;
-  if (total_score > 60) level = 4;
-  if (total_score > 80) level = 5;
-
-  return {
-    level,
-    state: {
-      tree_level: level,
-      total_score,
-      profit_score,
-      t_score,
-      time_score,
-      hold_days,
-      t_success_count: position.t_success_count,
-      profit_rate: profitRate,
-    },
-  };
 };
 
 export default function FarmPage() {
@@ -227,7 +182,7 @@ export default function FarmPage() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', justifyContent: 'center' }}>
             {positions.map((item) => {
               const result = calculateTreeLevel(item, prices);
-              const effectivePrice = prices[item.stock_code]?.price ?? item.current_price;
+              const effectivePrice = prices[item.stock_code]?.price;
               const currentProfit = effectivePrice
                 ? ((effectivePrice - item.avg_cost) / item.avg_cost) * 100
                 : 0;

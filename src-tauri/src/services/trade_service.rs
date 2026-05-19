@@ -59,9 +59,8 @@ pub async fn create_trade(pool: &SqlitePool, dto: CreateTradeDto) -> Result<Trad
         INSERT INTO trades (
             stock_code, stock_name, trade_type, trade_date, quantity, price,
             amount, commission, stamp_tax, transfer_fee, net_amount,
-            realized_pnl, is_t_trade, t_pair_id, notes, trade_set_id,
-            trade_category, paired_quantity, unpaired_quantity,
-            created_at, updated_at
+            realized_pnl, is_t_trade, t_pair_id, notes, created_at, updated_at,
+            trade_set_id, trade_category, paired_quantity, unpaired_quantity
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#
     )
@@ -76,16 +75,16 @@ pub async fn create_trade(pool: &SqlitePool, dto: CreateTradeDto) -> Result<Trad
     .bind(stamp_tax)
     .bind(transfer_fee)
     .bind(net_amount)
-    .bind(0.0)
-    .bind(false)
-    .bind(None::<i64>)
+    .bind(0.0)  // realized_pnl
+    .bind(false)  // is_t_trade
+    .bind(None::<i64>)  // t_pair_id
     .bind(&dto.notes)
-    .bind(set_id)
-    .bind(TradeCategory::Add)
-    .bind(0.0)
-    .bind(dto.quantity)
-    .bind(&now)
-    .bind(&now)
+    .bind(&now)  // created_at
+    .bind(&now)  // updated_at
+    .bind(set_id)  // trade_set_id
+    .bind(TradeCategory::Add)  // trade_category
+    .bind(0.0)  // paired_quantity
+    .bind(dto.quantity)  // unpaired_quantity
     .execute(&mut *tx)
     .await?
     .last_insert_rowid();
@@ -98,7 +97,7 @@ pub async fn create_trade(pool: &SqlitePool, dto: CreateTradeDto) -> Result<Trad
 }
 
 pub async fn get_trade_by_id(pool: &SqlitePool, id: i64) -> Result<Trade> {
-    let trade = sqlx::query_as::<_, Trade>("SELECT * FROM trades WHERE id = ?")
+    let trade = sqlx::query_as::<_, Trade>(crate::db::queries::SQL_GET_TRADE_BY_ID)
         .bind(id)
         .fetch_optional(pool)
         .await?
@@ -111,17 +110,27 @@ pub async fn get_trades(
     start_date: Option<String>,
     end_date: Option<String>,
     stock_code: Option<String>,
+    include_closed: bool,
     page: i64,
     page_size: i64,
 ) -> Result<(Vec<Trade>, i64)> {
     // 构建查询
-    let mut query = QueryBuilder::new("SELECT * FROM trades WHERE 1=1");
+    let mut query = QueryBuilder::new(
+        "SELECT t.id, t.stock_code, t.stock_name, t.trade_type, t.trade_date, t.quantity, t.price,
+                t.amount, t.commission, t.stamp_tax, t.transfer_fee, t.net_amount, t.realized_pnl,
+                t.is_t_trade, t.t_pair_id, t.notes, t.created_at, t.updated_at,
+                t.trade_set_id, t.trade_category, t.paired_quantity, t.unpaired_quantity
+         FROM trades t WHERE 1=1"
+    );
     bind_opt!(query, {
-        start_date.as_deref() => " AND trade_date >= ",
-        end_date.as_deref() => " AND trade_date <= ",
-        stock_code.as_deref() => " AND stock_code = ",
+        start_date.as_deref() => " AND t.trade_date >= ",
+        end_date.as_deref() => " AND t.trade_date <= ",
+        stock_code.as_deref() => " AND t.stock_code = ",
     });
-    query.push(" ORDER BY trade_date DESC, id DESC");
+    if !include_closed {
+        query.push(" AND (t.trade_set_id IS NULL OR NOT EXISTS (SELECT 1 FROM trade_sets ts WHERE ts.id = t.trade_set_id AND ts.status = 'CLOSED'))");
+    }
+    query.push(" ORDER BY t.trade_date DESC, t.id DESC");
 
     let offset = (page - 1) * page_size;
     query.push(" LIMIT ");
@@ -132,12 +141,15 @@ pub async fn get_trades(
     let trades: Vec<Trade> = query.build_query_as().fetch_all(pool).await?;
 
     // 获取总数
-    let mut count_query = QueryBuilder::new("SELECT COUNT(*) as count FROM trades WHERE 1=1");
+    let mut count_query = QueryBuilder::new("SELECT COUNT(*) as count FROM trades t WHERE 1=1");
     bind_opt!(count_query, {
-        start_date.as_deref() => " AND trade_date >= ",
-        end_date.as_deref() => " AND trade_date <= ",
-        stock_code.as_deref() => " AND stock_code = ",
+        start_date.as_deref() => " AND t.trade_date >= ",
+        end_date.as_deref() => " AND t.trade_date <= ",
+        stock_code.as_deref() => " AND t.stock_code = ",
     });
+    if !include_closed {
+        count_query.push(" AND (t.trade_set_id IS NULL OR NOT EXISTS (SELECT 1 FROM trade_sets ts WHERE ts.id = t.trade_set_id AND ts.status = 'CLOSED'))");
+    }
 
     let total: (i64,) = count_query.build_query_as().fetch_one(pool).await?;
 
@@ -278,7 +290,7 @@ pub async fn recalculate_set_tx(tx: &mut SqliteConnection, set_id: i64) -> Resul
         .await?;
 
     let mut trades = sqlx::query_as::<_, super::super::db::models::TradeWithSet>(
-        "SELECT * FROM trades WHERE trade_set_id = ? ORDER BY trade_date ASC, id ASC"
+        crate::db::queries::SQL_GET_TRADES_BY_SET_ID
     )
     .bind(set_id)
     .fetch_all(&mut *tx)
@@ -304,91 +316,142 @@ pub async fn recalculate_set_tx(tx: &mut SqliteConnection, set_id: i64) -> Resul
             trade_with_unpaired.unpaired_quantity = trade.quantity;
             unpaired_buys.push(trade_with_unpaired);
         } else {
+            // ========== 卖出操作：先收集配对关系 ==========
             let mut remaining_sell = trade.quantity;
             let mut total_paired = 0.0;
             let mut total_t_pnl = 0.0;
+
+            struct MatchDetail {
+                buy_trade: super::super::db::models::TradeWithSet,
+                matched: f64,
+                net_t_pnl: f64,
+                buy_ratio: f64,
+                fully_matched: bool,
+            }
+
+            let mut match_list: Vec<MatchDetail> = Vec::new();
 
             while remaining_sell > 0.0 {
                 let Some(last_buy) = unpaired_buys.pop() else { break };
                 let available = last_buy.unpaired_quantity;
                 let matched = available.min(remaining_sell);
 
-                // 按比例计算配对部分的费用
                 let buy_ratio = matched / last_buy.quantity;
                 let sell_ratio = matched / trade.quantity;
 
-                // 计算扣除费用后的净收益
                 let gross_pnl = (trade.price - last_buy.price) * matched;
                 let buy_fee = (last_buy.commission + last_buy.transfer_fee) * buy_ratio;
                 let sell_fee = (trade.commission + trade.stamp_tax + trade.transfer_fee) * sell_ratio;
                 let net_t_pnl = gross_pnl - buy_fee - sell_fee;
 
-                let now = Local::now().to_rfc3339();
-                let pair_id = sqlx::query(
-                    r#"
-                    INSERT INTO t_trade_pairs (
-                        stock_code, t_date, buy_trade_id, sell_trade_id,
-                        t_quantity, t_pnl, t_cost, trade_set_id, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    "#
-                )
-                .bind(&trade.stock_code)
-                .bind(&trade.trade_date)
-                .bind(last_buy.id)
-                .bind(trade.id)
-                .bind(matched)
-                .bind(net_t_pnl)
-                .bind(if last_buy.price > 0.0 { ((trade.price - last_buy.price) / last_buy.price).abs() } else { 0.0 })
-                .bind(set_id)
-                .bind(&now)
-                .execute(&mut *tx)
-                .await?
-                .last_insert_rowid();
-
                 total_paired += matched;
                 total_t_pnl += net_t_pnl;
 
-                if matched >= available {
-                    // 全部配对：更新为 T_BUY
+                match_list.push(MatchDetail {
+                    buy_trade: last_buy.clone(),
+                    matched,
+                    net_t_pnl,
+                    buy_ratio,
+                    fully_matched: matched >= available,
+                });
+
+                if matched < available {
+                    let mut buy_remaining = last_buy.clone();
+                    buy_remaining.unpaired_quantity = available - matched;
+                    unpaired_buys.push(buy_remaining);
+                }
+
+                remaining_sell -= matched;
+            }
+
+            // ========== 判断是清仓还是做T：所有底仓消耗完 = Close ==========
+            let total_unpaired: f64 = unpaired_buys.iter().map(|b| b.unpaired_quantity).sum();
+            let category = if total_unpaired <= 0.0 {
+                TradeCategory::Close
+            } else {
+                TradeCategory::TSell
+            };
+
+            let buy_category = if category == TradeCategory::Close {
+                TradeCategory::Add
+            } else {
+                TradeCategory::TBuy
+            };
+
+            // ========== 仅 T_SELL 才写入 t_trade_pairs ==========
+            let mut pair_ids: Vec<i64> = Vec::new();
+            if category == TradeCategory::TSell {
+                for detail in &match_list {
+                    let now = Local::now().to_rfc3339();
+                    let pair_id = sqlx::query(
+                        r#"
+                        INSERT INTO t_trade_pairs (
+                            stock_code, t_date, buy_trade_id, sell_trade_id,
+                            t_quantity, t_pnl, t_cost, trade_set_id, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        "#
+                    )
+                    .bind(&trade.stock_code)
+                    .bind(&trade.trade_date)
+                    .bind(detail.buy_trade.id)
+                    .bind(trade.id)
+                    .bind(detail.matched)
+                    .bind(detail.net_t_pnl)
+                    .bind(if detail.buy_trade.price > 0.0 { ((trade.price - detail.buy_trade.price) / detail.buy_trade.price).abs() } else { 0.0 })
+                    .bind(set_id)
+                    .bind(&now)
+                    .execute(&mut *tx)
+                    .await?
+                    .last_insert_rowid();
+
+                    pair_ids.push(pair_id);
+                }
+            }
+
+            // ========== 根据最终分类，写入买入端的配对结果 ==========
+            for (idx, detail) in match_list.iter().enumerate() {
+                let pair_id = pair_ids.get(idx).copied();
+
+                if detail.fully_matched {
                     sqlx::query(
                         "UPDATE trades SET trade_category = ?, paired_quantity = quantity, unpaired_quantity = 0, is_t_trade = 1, t_pair_id = ? WHERE id = ?"
                     )
-                    .bind(TradeCategory::TBuy)
+                    .bind(buy_category)
                     .bind(pair_id)
-                    .bind(last_buy.id)
+                    .bind(detail.buy_trade.id)
                     .execute(&mut *tx)
                     .await?;
 
                     sqlx::query(
-                        "UPDATE trade_set_operations SET trade_category = ?, t_pnl = ? WHERE original_trade_id = ?"
+                        "UPDATE trade_set_operations SET trade_category = ?, quantity = ?, amount = ?, t_pnl = ? WHERE original_trade_id = ?"
                     )
-                    .bind(TradeCategory::TBuy)
-                    .bind(net_t_pnl)
-                    .bind(last_buy.id)
+                    .bind(buy_category)
+                    .bind(detail.matched)
+                    .bind(detail.matched * detail.buy_trade.price)
+                    .bind(detail.net_t_pnl)
+                    .bind(detail.buy_trade.id)
                     .execute(&mut *tx)
                     .await?;
                 } else {
-                    // 部分配对：原记录保留未配对部分，插入新记录作为 T_BUY
                     sqlx::query(
                         "UPDATE trades SET paired_quantity = paired_quantity + ?, unpaired_quantity = ? WHERE id = ?"
                     )
-                    .bind(matched)
-                    .bind(available - matched)
-                    .bind(last_buy.id)
+                    .bind(detail.matched)
+                    .bind(detail.buy_trade.unpaired_quantity - detail.matched)
+                    .bind(detail.buy_trade.id)
                     .execute(&mut *tx)
                     .await?;
 
-                    // 原操作记录保留未配对部分
                     sqlx::query(
                         "UPDATE trade_set_operations SET quantity = ?, amount = ? WHERE original_trade_id = ?"
                     )
-                    .bind(available - matched)
-                    .bind((available - matched) * last_buy.price)
-                    .bind(last_buy.id)
+                    .bind(detail.buy_trade.unpaired_quantity - detail.matched)
+                    .bind((detail.buy_trade.unpaired_quantity - detail.matched) * detail.buy_trade.price)
+                    .bind(detail.buy_trade.id)
                     .execute(&mut *tx)
                     .await?;
 
-                    // 为配对部分插入新的 T_BUY 操作记录
+                    let now = Local::now().to_rfc3339();
                     sqlx::query(
                         r#"
                         INSERT INTO trade_set_operations (
@@ -399,36 +462,24 @@ pub async fn recalculate_set_tx(tx: &mut SqliteConnection, set_id: i64) -> Resul
                         "#
                     )
                     .bind(set_id)
-                    .bind(last_buy.id)
+                    .bind(detail.buy_trade.id)
                     .bind(TradeType::Buy)
-                    .bind(TradeCategory::TBuy)
-                    .bind(&last_buy.trade_date)
-                    .bind(matched)
-                    .bind(last_buy.price)
-                    .bind(matched * last_buy.price)
-                    .bind(last_buy.commission * buy_ratio)
+                    .bind(buy_category)
+                    .bind(&detail.buy_trade.trade_date)
+                    .bind(detail.matched)
+                    .bind(detail.buy_trade.price)
+                    .bind(detail.matched * detail.buy_trade.price)
+                    .bind(detail.buy_trade.commission * detail.buy_ratio)
                     .bind(0.0)
-                    .bind(last_buy.transfer_fee * buy_ratio)
-                    .bind(net_t_pnl)
+                    .bind(detail.buy_trade.transfer_fee * detail.buy_ratio)
+                    .bind(detail.net_t_pnl)
                     .bind(&now)
                     .execute(&mut *tx)
                     .await?;
-
-                    let mut buy_remaining = last_buy.clone();
-                    buy_remaining.unpaired_quantity = available - matched;
-                    unpaired_buys.push(buy_remaining);
                 }
-
-                remaining_sell -= matched;
             }
 
-            let total_unpaired: f64 = unpaired_buys.iter().map(|b| b.unpaired_quantity).sum();
-            let category = if total_unpaired <= 0.0 || (unpaired_buys.is_empty() && remaining_sell <= 0.0) {
-                TradeCategory::Close
-            } else {
-                TradeCategory::TSell
-            };
-
+            // ========== 更新卖出端 ==========
             sqlx::query(
                 r#"
                 UPDATE trades
@@ -444,7 +495,6 @@ pub async fn recalculate_set_tx(tx: &mut SqliteConnection, set_id: i64) -> Resul
             .execute(&mut *tx)
             .await?;
 
-            // 为卖出操作添加操作记录，包含 t_pnl
             let now = Local::now().to_rfc3339();
             sqlx::query(
                 r#"
@@ -476,7 +526,7 @@ pub async fn recalculate_set_tx(tx: &mut SqliteConnection, set_id: i64) -> Resul
     TradeSetService::update_set_stats_tx(tx, set_id).await?;
 
     let current_set = sqlx::query_as::<_, super::super::db::models::TradeSet>(
-        "SELECT * FROM trade_sets WHERE id = ?"
+        crate::db::queries::SQL_GET_TRADE_SET_BY_ID
     )
     .bind(set_id)
     .fetch_one(&mut *tx)

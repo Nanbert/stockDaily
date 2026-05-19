@@ -7,6 +7,13 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+static HTTP_CLIENT: Lazy<Client> = Lazy::new(|| {
+    Client::builder()
+        .timeout(Duration::from_secs(15))
+        .build()
+        .unwrap()
+});
+
 /// 新浪财经K线数据结构
 #[derive(Debug, Deserialize)]
 struct SinaKLineItem {
@@ -57,10 +64,7 @@ pub async fn get_historical_kline_from_sina(
         sina_code, days
     );
 
-    let client = Client::builder()
-        .timeout(Duration::from_secs(15))
-        .build()
-        ?;
+    let client = &HTTP_CLIENT;
 
     let response = client
         .get(&url)
@@ -101,12 +105,7 @@ pub async fn get_historical_kline_from_eastmoney(
         eastmoney_code, days
     );
 
-    let client = Client::builder()
-        .timeout(Duration::from_secs(15))
-        .build()
-        ?;
-
-    let response = client
+    let response = HTTP_CLIENT
         .get(&url)
         .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
         .send()
@@ -262,11 +261,7 @@ pub async fn get_realtime_analysis(stock_code: &str) -> Result<RealtimeAnalysisD
         eastmoney_code
     );
 
-    let client = Client::builder()
-        .timeout(Duration::from_secs(10))
-        .build()?;
-
-    let response = client
+    let response = HTTP_CLIENT
         .get(&url)
         .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
         .send()

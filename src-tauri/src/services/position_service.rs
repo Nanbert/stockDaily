@@ -22,25 +22,6 @@ pub async fn get_position_by_code(pool: &SqlitePool, stock_code: &str) -> Result
     Ok(position)
 }
 
-/// 更新持仓的当前价格
-pub async fn update_position_price(
-    pool: &SqlitePool,
-    stock_code: &str,
-    current_price: f64,
-) -> Result<Position> {
-    let now = Local::now().to_rfc3339();
-    sqlx::query(
-        "UPDATE trade_sets SET current_price = ?, updated_at = ? WHERE stock_code = ? AND status = 'OPEN'"
-    )
-    .bind(current_price)
-    .bind(&now)
-    .bind(stock_code)
-    .execute(pool)
-    .await?;
-
-    get_position_by_code(pool, stock_code).await
-}
-
 /// 更新持仓的做T统计（使用事务）
 pub async fn update_t_stats_tx(
     tx: &mut SqliteConnection,

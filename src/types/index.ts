@@ -44,6 +44,7 @@ export interface Trade {
   transfer_fee: number
   notes?: string
   created_at: string
+  trade_set_id?: number
 }
 
 export interface Position {
@@ -52,7 +53,6 @@ export interface Position {
   stock_name: string
   quantity: number
   avg_cost: number
-  current_price: number | null
   total_investment: number
   total_realized_pnl: number
   total_t_pnl: number
@@ -153,7 +153,6 @@ export interface TradeSet {
   buy_count: number
   sell_count: number
   hold_days: number
-  current_price?: number | null
   indicator_stats?: IndicatorStatistics[]
   created_at: string
   updated_at: string

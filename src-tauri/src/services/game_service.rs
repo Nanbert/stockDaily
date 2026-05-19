@@ -66,7 +66,7 @@ pub async fn get_position_tree_state(
     #[derive(sqlx::FromRow)]
     struct PositionRow {
         avg_cost: f64,
-        current_price: Option<f64>,
+        stock_code: String,
         t_success_count: i64,
         t_count: i64,
         first_buy_date: String,
@@ -74,7 +74,7 @@ pub async fn get_position_tree_state(
 
     let position = query_as::<_, PositionRow>(
         r#"
-        SELECT avg_cost, current_price, t_success_count, t_count, first_buy_date
+        SELECT avg_cost, stock_code, t_success_count, t_count, first_buy_date
         FROM positions
         WHERE id = ?
         "#,
@@ -84,7 +84,10 @@ pub async fn get_position_tree_state(
     .await?
     .ok_or_else(|| "持仓不存在".to_string())?;
 
-    let current_price = position.current_price.unwrap_or(0.0);
+    let cache = crate::services::price_cache_service::get_all_prices();
+    let current_price = cache.get(&position.stock_code)
+        .map(|c| c.price)
+        .unwrap_or(0.0);
     let profit_rate = if position.avg_cost > 0.0 && current_price > 0.0 {
         (current_price - position.avg_cost) / position.avg_cost
     } else {
@@ -143,11 +146,11 @@ pub fn check_t_reminder(
 ) -> (i32, String) {
     let profit_rate_pct = current_profit_rate * 100.0;
 
-    // 3. 打脸警报: 从峰值回撤 > 50%
-    if peak_profit > 0.0 && current_profit < peak_profit * 0.5 {
+    // 3. 打脸警报: 当前利润不足峰值的 20%（大幅回撤）
+    if peak_profit > 0.0 && current_profit < peak_profit * 0.2 && current_profit > 0.0 {
         let dropped = peak_profit - current_profit;
         return (3, format!(
-            "🔥 从峰值回撤了 ¥{:.0}！上次这么犹豫，最后亏了不少啊！",
+            "🔥 利润从峰值回撤了 ¥{:.0}！上次这么犹豫，最后亏了不少啊！",
             dropped
         ));
     }
@@ -362,7 +365,7 @@ pub async fn recalculate_all_badges_progress(pool: &SqlitePool) -> Result<()> {
     .await?;
 
     let total_t_profit: f64 = query_scalar(
-        "SELECT SUM(COALESCE(total_t_pnl, 0)) FROM positions"
+        "SELECT SUM(COALESCE(total_t_pnl, 0.0)) FROM positions"
     )
     .fetch_one(pool)
     .await?;
@@ -515,8 +518,8 @@ mod tests {
         let (level, _) = check_t_reminder(200.0, 0.02, 200.0, 180, 5);
         assert_eq!(level, 2);
 
-        // 打脸警报: 从峰值回撤 60%
-        let (level, _) = check_t_reminder(40.0, 0.004, 100.0, 60, 0);
+        // 打脸警报: 当前利润(10)不足峰值(100)的20%
+        let (level, _) = check_t_reminder(10.0, 0.001, 100.0, 60, 0);
         assert_eq!(level, 3);
     }
 

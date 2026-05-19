@@ -1,12 +1,12 @@
-import { Form, Input, InputNumber, Select, DatePicker, Button, Modal } from 'antd'
-import { useEffect } from 'react'
+import { Form, Input, InputNumber, Select, DatePicker, Button, Modal, AutoComplete } from 'antd'
+import { useEffect, useState } from 'react'
 import dayjs from 'dayjs'
-import type { Trade, Position, CreateTradeDto, UpdateTradeDto } from '@/types'
+import { searchStocks } from '@/data/stockList'
+import type { Trade, CreateTradeDto, UpdateTradeDto } from '@/types'
 
 interface TradeFormProps {
   visible: boolean
   editingTrade?: Trade | null
-  positions: Position[]
   onCancel: () => void
   onSubmit: (data: CreateTradeDto | UpdateTradeDto) => Promise<void>
 }
@@ -18,11 +18,11 @@ interface TradeFormProps {
 export default function TradeForm({
   visible,
   editingTrade,
-  positions,
   onCancel,
   onSubmit,
 }: TradeFormProps) {
   const [form] = Form.useForm()
+  const [searchOptions, setSearchOptions] = useState<{ value: string; label: string; name: string }[]>([])
 
   // 编辑模式下填充表单
   useEffect(() => {
@@ -39,21 +39,40 @@ export default function TradeForm({
         transfer_fee: editingTrade.transfer_fee,
         notes: editingTrade.notes,
       })
+      setSearchOptions([])
     } else if (visible && !editingTrade) {
       form.resetFields()
-      // 预填默认值
-      if (positions.length > 0) {
-        form.setFieldsValue({
-          stock_code: positions[0].stock_code,
-          stock_name: positions[0].stock_name,
-          trade_date: dayjs(),
-          commission: 0,
-          stamp_tax: 0,
-          transfer_fee: 0,
-        })
-      }
+      setSearchOptions([])
+      form.setFieldsValue({
+        trade_date: dayjs(),
+        commission: 0,
+        stamp_tax: 0,
+        transfer_fee: 0,
+      })
     }
-  }, [visible, editingTrade, positions, form])
+  }, [visible, editingTrade, form])
+
+  const handleStockSearch = (value: string) => {
+    if (!value || value.trim() === '') {
+      setSearchOptions([])
+      return
+    }
+    const results = searchStocks(value)
+    setSearchOptions(
+      results.slice(0, 50).map(stock => ({
+        value: stock.code,
+        label: `${stock.code}  ${stock.name}`,
+        name: stock.name,
+      }))
+    )
+  }
+
+  const handleStockSelect = (value: string) => {
+    const found = searchOptions.find(opt => opt.value === value)
+    if (found) {
+      form.setFieldsValue({ stock_name: found.name })
+    }
+  }
 
   const handleSubmit = async (values: any) => {
     const tradeData: CreateTradeDto = {
@@ -80,29 +99,18 @@ export default function TradeForm({
       footer={null}
     >
       <Form form={form} layout="vertical" onFinish={handleSubmit}>
-        <Form.Item name="stock_code" label="股票代码" rules={[{ required: true }]}>
-          {positions.length > 0 ? (
-            <Select
-              showSearch
-              placeholder="选择或输入股票代码"
-              optionFilterProp="children"
-              onChange={(value) => {
-                const pos = positions.find(p => p.stock_code === value)
-                if (pos) form.setFieldValue('stock_name', pos.stock_name)
-              }}
-            >
-              {positions.map(p => (
-                <Select.Option key={p.stock_code} value={p.stock_code}>
-                  {p.stock_code} ({p.stock_name})
-                </Select.Option>
-              ))}
-            </Select>
-          ) : (
-            <Input placeholder="如 600519" />
-          )}
+        <Form.Item name="stock_code" label="股票代码" rules={[{ required: true, message: '请选择或输入股票代码' }]}>
+          <AutoComplete
+            options={searchOptions}
+            onSearch={handleStockSearch}
+            onSelect={handleStockSelect}
+            placeholder="输入代码或名称搜索"
+            allowClear
+            filterOption={false}
+          />
         </Form.Item>
-        <Form.Item name="stock_name" label="股票名称" rules={[{ required: true }]}>
-          <Input placeholder="如 贵州茅台" />
+        <Form.Item name="stock_name" label="股票名称">
+          <Input disabled placeholder="选择股票后自动填充" />
         </Form.Item>
         <Form.Item name="trade_type" label="交易类型" rules={[{ required: true }]}>
           <Select>

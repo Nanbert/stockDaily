@@ -193,12 +193,12 @@ export const gameApi = {
     callApi('t_monitor_get_monitoring_stocks'),
 
   /** 确认买入价格 */
-  tMonitorConfirmBuyPrice: (stock_code: string, buy_price: number): Promise<void> =>
-    callApi('t_monitor_confirm_buy_price', { stock_code, buy_price }),
+  tMonitorConfirmBuyPrice: (stockCode: string, buyPrice: number): Promise<void> =>
+    callApi('t_monitor_confirm_buy_price', { stockCode, buyPrice }),
 
   /** 确认卖出 */
-  tMonitorConfirmSell: (stock_code: string, sell_price: number): Promise<ConfirmSellResult> =>
-    callApi('t_monitor_confirm_sell', { stock_code, sell_price }),
+  tMonitorConfirmSell: (stockCode: string, sellPrice: number): Promise<ConfirmSellResult> =>
+    callApi('t_monitor_confirm_sell', { stockCode, sellPrice }),
 
   /** 清空所有监控（收盘后） */
   tMonitorClearAll: (): Promise<void> =>

@@ -4,7 +4,8 @@ import { EyeOutlined, SearchOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import type { Dayjs } from 'dayjs'
 import { tradeSetApi } from '@/api'
-import { usePriceStore } from '@/stores'
+import { usePriceStore, useRefresh } from '@/stores'
+import { useDataChangeListener } from '@/hooks/useDataChangeListener'
 import PageHeader from '@/components/PageHeader'
 import type { TradeSet, BatchPnlResult } from '@/types'
 import { formatPnl, formatYield } from '@/utils/pnl'
@@ -32,7 +33,7 @@ export default function ClosedTradeList() {
       setClosedSets(closed || [])
 
       // 批量计算进行中交易的盈亏（使用后端统一公式，避免前后端不一致）
-      const openIds = (open || []).filter(s => s.current_price !== null || s.current_quantity > 0).map(s => s.id)
+      const openIds = (open || []).filter(s => s.current_quantity > 0).map(s => s.id)
       if (openIds.length > 0) {
         const pnlResults = await tradeSetApi.batchCalculatePnl(openIds)
         const newPnlMap = new Map<number, BatchPnlResult>()
@@ -47,9 +48,33 @@ export default function ClosedTradeList() {
     }
   }
 
+  const { refreshKey } = useRefresh()
+  useDataChangeListener()
+
   useEffect(() => {
     loadData()
-  }, [])
+  }, [refreshKey])
+
+  // Recalculate PnL when prices update (backend cache may not be written to DB yet)
+  const recalculatePnl = async () => {
+    if (openSets.length === 0) return
+    const openIds = openSets
+      .filter(s => s.current_quantity > 0)
+      .map(s => s.id)
+    if (openIds.length === 0) return
+    try {
+      const pnlResults = await tradeSetApi.batchCalculatePnl(openIds)
+      const newPnlMap = new Map<number, BatchPnlResult>()
+      pnlResults.forEach(p => newPnlMap.set(p.trade_set_id, p))
+      setPnlMap(newPnlMap)
+    } catch (e) {
+      console.error('计算盈亏失败:', e)
+    }
+  }
+
+  useEffect(() => {
+    recalculatePnl()
+  }, [prices])
 
   const openColumns = [
     {
@@ -93,7 +118,7 @@ export default function ClosedTradeList() {
       align: 'center' as const,
       render: (_: any, record: TradeSet) => {
         const cachedPrice = prices[record.stock_code]?.price
-        const displayPrice = cachedPrice ?? record.current_price
+        const displayPrice = cachedPrice
         if (displayPrice === null || displayPrice === undefined) {
           return <span style={{ color: '#999' }}>--</span>
         }
@@ -299,7 +324,7 @@ export default function ClosedTradeList() {
                     <Descriptions.Item label="总持仓">{openSets.length} 只</Descriptions.Item>
                     <Descriptions.Item label="总市值">
                       {openSets.reduce((sum, set) => {
-                        const p = prices[set.stock_code]?.price ?? set.current_price ?? set.avg_cost
+                        const p = prices[set.stock_code]?.price
                         return sum + p * set.current_quantity
                       }, 0).toFixed(2)} 元
                     </Descriptions.Item>

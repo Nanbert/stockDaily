@@ -79,7 +79,10 @@ pub async fn get_all_position_stop_loss(
             Ok(prices) if !prices.is_empty() => {
                 if let Ok(stop_loss_price) = algo.calculate(&prices, &params) {
                     if stop_loss_price > 0.0 {
-                        let current_price = position.current_price.unwrap_or(position.avg_cost);
+                        let cache = crate::services::price_cache_service::get_all_prices();
+                        let current_price = cache.get(&position.stock_code)
+                            .map(|c| c.price)
+                            .unwrap_or(position.avg_cost);
                         let stop_loss_distance_pct = if current_price > 0.0 {
                             (current_price - stop_loss_price) / current_price * 100.0
                         } else {

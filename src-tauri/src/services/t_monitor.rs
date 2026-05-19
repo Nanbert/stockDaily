@@ -21,7 +21,7 @@ pub enum TMonitorType {
 pub enum TAlertLevel {
     Rational,     // 理性提醒（浮盈 > 1%）
     Warning,      // 吐槽提醒（浮盈 > 1.5% 且持有 > 2小时）
-    Critical,     // 打脸警报（从峰值回撤 > 50%）
+    Critical,     // 打脸警报（从峰值回撤 > 3%）
 }
 
 /// MACD 信号类型
@@ -289,9 +289,9 @@ impl TMonitorService {
                 state.profit_amount = (price - buy_price) * quantity;
                 state.profit_percent = (price - buy_price) / buy_price * 100.0;
 
-                // 计算回撤
-                if state.peak_price > buy_price {
-                    state.drawdown_from_peak = (state.peak_price - price) / (state.peak_price - buy_price) * 100.0;
+                // 计算回撤（相对峰值价格的真实跌幅）
+                if state.peak_price > 0.0 {
+                    state.drawdown_from_peak = (state.peak_price - price) / state.peak_price * 100.0;
                 }
             }
 
@@ -351,9 +351,9 @@ impl TMonitorService {
         }
 
         // 生成信号消息
-        let (level, message) = if state.peak_price > buy_price && drawdown > 50.0 && profit_pct > 0.0 {
-            // 🔴 打脸警报：从峰值回撤 > 50%
-            let dropped_amount = (state.peak_price - state.current_price) * 100.0;
+        let (level, message) = if state.peak_price > buy_price && drawdown > 3.0 && profit_pct > 0.0 {
+            // 🔴 打脸警报：从峰值回撤 > 3%
+            let dropped_amount = (state.peak_price - state.current_price) * state.buy_quantity.unwrap_or(100) as f64;
             (
                 TAlertLevel::Critical,
                 format!(
@@ -529,10 +529,11 @@ impl TMonitorService {
             .ok_or_else(|| format!("该股票不在监控中: {}", stock_code))?;
 
         let buy_price = state.buy_price.unwrap_or(sell_price);
-        let profit = (sell_price - buy_price) * 100.0; // 假设100股
+        let quantity = state.buy_quantity.unwrap_or(100) as f64;
+        let profit = (sell_price - buy_price) * quantity;
         let profit_pct = (sell_price - buy_price) / buy_price * 100.0;
 
-        let peak_profit = (state.peak_price - buy_price) * 100.0;
+        let peak_profit = (state.peak_price - buy_price) * quantity;
         let peak_profit_rate = if buy_price > 0.0 {
             (state.peak_price - buy_price) / buy_price
         } else { 0.0 };

@@ -11,11 +11,14 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons'
 import { useState, useEffect } from 'react'
-import { statsApi, positionApi, tradeSetApi, TreeState, gameApi, TMonitorType } from '@/api'
+import { statsApi, positionApi, tradeSetApi, gameApi, TMonitorType } from '@/api'
+import { useRefresh } from '@/stores'
+import { useDataChangeListener } from '@/hooks/useDataChangeListener'
 import type { BasicStats, Position } from '@/types'
 import type { PositionDashboardStats } from '@/api/tradeSet'
 import InvestmentTree from '@/components/game/InvestmentTree'
 import { usePriceStore } from '@/stores'
+import { calculateTreeLevel } from '@/utils/treeLevel'
 
 const { Text } = Typography
 
@@ -25,50 +28,6 @@ interface StockDashboardData {
   stockCode: string
   loading: boolean
   stats: PositionDashboardStats | null
-}
-
-// 计算投资树等级
-const calculateTreeLevel = (position: Position, prices?: Record<string, { price: number }>): { level: number; state: TreeState } => {
-  const effectivePrice = prices?.[position.stock_code]?.price ?? position.current_price
-  const profitRate = effectivePrice
-    ? (effectivePrice - position.avg_cost) / position.avg_cost
-    : 0
-
-  // 计算各项得分 (和后端逻辑一致)
-  const profitScore = Math.min(Math.max(profitRate * 5 * 100, 0), 100)
-  const t_net_success = 2 * position.t_success_count - position.t_count
-  const tScore = t_net_success > 0 ? Math.min(t_net_success * 10, 100) : 0
-
-  // 计算持仓天数
-  let holdDays = 0
-  if (position.first_buy_date) {
-    const start = new Date(position.first_buy_date)
-    const now = new Date()
-    holdDays = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
-  }
-  const timeScore = Math.min(holdDays * 1.33, 100)
-
-  const totalScore = profitScore * 0.5 + tScore * 0.3 + timeScore * 0.2
-
-  let level = 1
-  if (totalScore > 20) level = 2
-  if (totalScore > 40) level = 3
-  if (totalScore > 60) level = 4
-  if (totalScore > 80) level = 5
-
-  return {
-    level,
-    state: {
-      tree_level: level,
-      total_score: totalScore,
-      profit_score: profitScore,
-      t_score: tScore,
-      time_score: timeScore,
-      hold_days: holdDays,
-      t_success_count: position.t_success_count,
-      profit_rate: profitRate,
-    },
-  }
 }
 
 export default function Dashboard() {
@@ -133,10 +92,13 @@ export default function Dashboard() {
     }
   }
 
+  const { refreshKey } = useRefresh()
+  useDataChangeListener()
+
   useEffect(() => {
     loadData()
     loadMonitoringStocks()
-  }, [])
+  }, [refreshKey])
 
   // 加载监控中的股票
   const loadMonitoringStocks = async () => {
@@ -152,7 +114,7 @@ export default function Dashboard() {
   const handleStartMonitor = (stock: StockDashboardData) => {
     setSelectedStock(stock)
     const position = positions.find(p => p.stock_code === stock.stockCode)
-    const effectivePrice = position ? (prices[position.stock_code]?.price ?? position.current_price) : 0
+    const effectivePrice = position ? prices[position.stock_code]?.price : 0
     buyPriceForm.setFieldsValue({
       buyPrice: effectivePrice || 0,
       buyQuantity: position?.quantity || 100,
@@ -196,7 +158,7 @@ export default function Dashboard() {
   const totalInvestment = positions.reduce((sum, p) => sum + p.total_investment, 0)
   const totalTPnl = positions.reduce((sum, p) => sum + p.total_t_pnl, 0)
   const totalFloatingPnl = positions.reduce((sum, p) => {
-    const effectivePrice = prices[p.stock_code]?.price ?? p.current_price
+    const effectivePrice = prices[p.stock_code]?.price
     if (!effectivePrice) return sum
     return sum + (effectivePrice - p.avg_cost) * p.quantity
   }, 0)

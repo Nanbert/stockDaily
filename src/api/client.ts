@@ -89,11 +89,3 @@ export async function callApi<T>(
 
   throw lastError
 }
-
-/**
- * 批量调用 API（自动合并重复请求，减少后端压力）
- * 暂未实现，预留接口
- */
-export const batchCallApi = {
-  // TODO: 实现请求合并和批处理
-}

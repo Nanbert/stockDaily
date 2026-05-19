@@ -11,6 +11,7 @@ export const tradeApi = {
     start_date?: string
     end_date?: string
     stock_code?: string
+    includeClosed?: boolean
     page: number
     pageSize: number
   }): Promise<[Trade[], number]> =>

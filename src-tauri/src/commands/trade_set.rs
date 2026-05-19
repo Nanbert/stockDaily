@@ -4,6 +4,16 @@ use crate::services::technical_indicators::types::IndicatorStatistics;
 use crate::services::trade_set_service::TradeSetIndicatorSignal;
 use crate::services::trade_set_service::{BatchPnlResult, TradeSetService, TradeSetPnl};
 use crate::utils::error::Result;
+use serde::Serialize;
+use tauri::Emitter;
+
+#[derive(Serialize, Clone)]
+struct DataChangedPayload {
+    entity: &'static str,
+    action: &'static str,
+    id: Option<i64>,
+    trade_set_id: Option<i64>,
+}
 
 /// 获取所有完整交易
 #[tauri::command]
@@ -79,6 +89,7 @@ use crate::db::models::SignalType;
 /// 创建手动信号
 #[tauri::command]
 pub async fn create_manual_signal(
+    app: tauri::AppHandle,
     trade_set_id: i64,
     signal_date: String,
     signal_type: SignalType,
@@ -88,7 +99,7 @@ pub async fn create_manual_signal(
     description: Option<String>,
 ) -> Result<i64> {
     let pool = get_db_pool()?;
-    crate::services::trade_set_service::create_manual_signal(
+    let id = crate::services::trade_set_service::create_manual_signal(
         pool,
         trade_set_id,
         &signal_date,
@@ -97,12 +108,20 @@ pub async fn create_manual_signal(
         signal_tag.as_deref(),
         indicator_value.as_deref(),
         description.as_deref(),
-    ).await
+    ).await?;
+    let _ = app.emit("data-changed", DataChangedPayload {
+        entity: "signal",
+        action: "create",
+        id: Some(id),
+        trade_set_id: Some(trade_set_id),
+    });
+    Ok(id)
 }
 
 /// 更新手动信号
 #[tauri::command]
 pub async fn update_manual_signal(
+    app: tauri::AppHandle,
     id: i64,
     signal_type: Option<SignalType>,
     signal_name: Option<String>,
@@ -115,14 +134,31 @@ pub async fn update_manual_signal(
         signal_type,
         signal_name.as_deref(),
         description.as_deref(),
-    ).await
+    ).await?;
+    let _ = app.emit("data-changed", DataChangedPayload {
+        entity: "signal",
+        action: "update",
+        id: Some(id),
+        trade_set_id: None,
+    });
+    Ok(())
 }
 
 /// 删除手动信号
 #[tauri::command]
-pub async fn delete_manual_signal(id: i64) -> Result<()> {
+pub async fn delete_manual_signal(
+    app: tauri::AppHandle,
+    id: i64,
+) -> Result<()> {
     let pool = get_db_pool()?;
-    crate::services::trade_set_service::delete_manual_signal(pool, id).await
+    crate::services::trade_set_service::delete_manual_signal(pool, id).await?;
+    let _ = app.emit("data-changed", DataChangedPayload {
+        entity: "signal",
+        action: "delete",
+        id: Some(id),
+        trade_set_id: None,
+    });
+    Ok(())
 }
 
 /// 获取盘口实时分析数据（量比、换手率等）
@@ -134,6 +170,7 @@ pub async fn get_realtime_analysis(stock_code: String) -> Result<crate::services
 /// 保存人工研判信号（algorithm_id = 'manual_analysis'）
 #[tauri::command]
 pub async fn save_manual_analysis(
+    app: tauri::AppHandle,
     trade_set_id: i64,
     signal_date: String,
     signal_type: SignalType,
@@ -141,14 +178,21 @@ pub async fn save_manual_analysis(
     chip_peak: Option<String>,
 ) -> Result<i64> {
     let pool = get_db_pool()?;
-    crate::services::trade_set_service::save_manual_analysis(
+    let id = crate::services::trade_set_service::save_manual_analysis(
         pool,
         trade_set_id,
         &signal_date,
         signal_type,
         inner_outer_plate.as_deref(),
         chip_peak.as_deref(),
-    ).await
+    ).await?;
+    let _ = app.emit("data-changed", DataChangedPayload {
+        entity: "signal",
+        action: "create",
+        id: Some(id),
+        trade_set_id: Some(trade_set_id),
+    });
+    Ok(id)
 }
 
 /// 获取今日未进行人工研判的持仓数量（旧接口，保留兼容）

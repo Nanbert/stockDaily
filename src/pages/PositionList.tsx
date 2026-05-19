@@ -2,11 +2,11 @@ import { Table, Button, message, Spin, Card, Row, Col, Modal, Form, InputNumber,
 import { ReloadOutlined } from '@ant-design/icons'
 import { useState, useEffect } from 'react'
 import { stopLossApi, AlgorithmInfo, positionApi } from '@/api'
-import type { Position } from '@/types'
 import PageHeader from '@/components/PageHeader'
 import InvestmentTree from '@/components/game/InvestmentTree'
 import { useGameSettings } from '@/store/gameSettingsStore'
 import { usePriceStore } from '@/stores'
+import { calculateTreeLevel } from '@/utils/treeLevel'
 import dayjs from 'dayjs'
 
 const { Title, Paragraph, Text } = Typography
@@ -92,48 +92,6 @@ const getStockColumns = (algorithms: AlgorithmInfo[], prices?: Record<string, { 
     },
   })),
 ]
-
-// 计算投资树等级
-const calculateTreeLevel = (position: Position, prices?: Record<string, { price: number }>) => {
-  const effectivePrice = prices?.[position.stock_code]?.price ?? position.current_price
-  const profitRate = effectivePrice
-    ? (effectivePrice - position.avg_cost) / position.avg_cost
-    : 0
-
-  const profit_score = Math.min(Math.max(profitRate * 5 * 100, 0), 100)
-  const t_net_success = 2 * position.t_success_count - position.t_count
-  const t_score = t_net_success > 0 ? Math.min(t_net_success * 10, 100) : 0
-
-  let hold_days = 0
-  if (position.first_buy_date) {
-    const start = new Date(position.first_buy_date)
-    const now = new Date()
-    hold_days = Math.floor((now.getTime() - start.getTime()) / (1000 * 60 * 60 * 24))
-  }
-  const time_score = Math.min(hold_days * 1.33, 100)
-
-  const total_score = profit_score * 0.5 + t_score * 0.3 + time_score * 0.2
-
-  let level = 1
-  if (total_score > 20) level = 2
-  if (total_score > 40) level = 3
-  if (total_score > 60) level = 4
-  if (total_score > 80) level = 5
-
-  return {
-    level,
-    state: {
-      tree_level: level,
-      total_score,
-      profit_score,
-      t_score,
-      time_score,
-      hold_days,
-      t_success_count: position.t_success_count,
-      profit_rate: profitRate,
-    },
-  }
-}
 
 export default function PositionList() {
   const [stopLossData, setStopLossData] = useState<PositionStopLoss[]>([])
@@ -309,7 +267,7 @@ export default function PositionList() {
         const algoResults = results[index]
         algoResults.forEach(sz => {
           if (!stockMap.has(sz.stock_code)) {
-            const displayPrice = prices[sz.stock_code]?.price ?? sz.current_price
+            const displayPrice = sz.current_price
             stockMap.set(sz.stock_code, {
               stock_code: sz.stock_code,
               stock_name: sz.stock_name,
@@ -320,7 +278,7 @@ export default function PositionList() {
           }
 
           const stock = stockMap.get(sz.stock_code)!
-          const effectivePrice = prices[sz.stock_code]?.price ?? sz.current_price
+          const effectivePrice = sz.current_price
           stock.algorithms.push({
             algorithm_id: algo.id,
             algorithm_name: algo.name,

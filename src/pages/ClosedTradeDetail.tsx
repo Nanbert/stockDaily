@@ -4,6 +4,8 @@ import { ArrowLeftOutlined } from '@ant-design/icons'
 import { useParams, useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import { tradeSetApi, tTradeApi } from '@/api'
+import { usePriceStore, useRefresh } from '@/stores'
+import { useDataChangeListener } from '@/hooks/useDataChangeListener'
 import type { TradeSet, TradeSetOperation, TradeCategory, TPairWithDetail, TradeSetPnl } from '@/types'
 
 const { Title } = Typography
@@ -15,13 +17,17 @@ export default function ClosedTradeDetail() {
   const [operations, setOperations] = useState<TradeSetOperation[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const prices = usePriceStore(s => s.prices)
 
   const [tPairs, setTPairs] = useState<TPairWithDetail[]>([])
   const [pnl, setPnl] = useState<TradeSetPnl | null>(null)
 
+  const { refreshKey } = useRefresh()
+  useDataChangeListener()
+
   useEffect(() => {
     loadDetail()
-  }, [id])
+  }, [id, refreshKey])
 
   const loadDetail = async () => {
     if (!id) {
@@ -58,7 +64,7 @@ export default function ClosedTradeDetail() {
 
   const getHoldOperations = () => {
     return operations
-      .filter(op => op.trade_category === 'INIT' || op.trade_category === 'ADD')
+      .filter(op => op.trade_category === 'INIT' || op.trade_category === 'ADD' || op.trade_category === 'CLOSE')
       .sort((a, b) => a.trade_date.localeCompare(b.trade_date))
   }
 
@@ -142,11 +148,15 @@ export default function ClosedTradeDetail() {
       dataIndex: 'trade_category',
       key: 'category',
       width: 100,
-      render: (category: TradeCategory) => (
-        <Tag color={category === 'INIT' ? 'green' : 'gold'}>
-          {category === 'INIT' ? '建仓' : '加仓'}
-        </Tag>
-      ),
+      render: (category: TradeCategory) => {
+        const config: Record<string, { color: string; label: string }> = {
+          INIT: { color: 'green', label: '建仓' },
+          ADD: { color: 'gold', label: '加仓' },
+          CLOSE: { color: 'red', label: '平仓' },
+        }
+        const c = config[category] || { color: 'default', label: category }
+        return <Tag color={c.color}>{c.label}</Tag>
+      },
     },
     {
       title: '数量',
@@ -231,6 +241,22 @@ export default function ClosedTradeDetail() {
   const isClosed = tradeSet.status === 'CLOSED'
   const holdOps = getHoldOperations()
 
+  // 清仓后 avg_cost 为 0，从操作记录计算历史平均成本
+  const displayAvgCost = tradeSet.avg_cost > 0 ? tradeSet.avg_cost : (() => {
+    const buys = operations.filter(op => op.trade_type === 'BUY')
+    const totalAmount = buys.reduce((sum, op) => sum + op.amount, 0)
+    const totalQty = buys.reduce((sum, op) => sum + op.quantity, 0)
+    return totalQty > 0 ? totalAmount / totalQty : 0
+  })()
+
+  // 清仓后从最后一笔卖出获取平仓数量
+  const closeQuantity = isClosed ? (() => {
+    const sells = operations
+      .filter(op => op.trade_type === 'SELL')
+      .sort((a, b) => b.trade_date.localeCompare(a.trade_date))
+    return sells.length > 0 ? sells[0].quantity : 0
+  })() : tradeSet.current_quantity
+
   const getClosePrice = (): number | null => {
     if (!isClosed) return null
     const sells = operations
@@ -253,10 +279,13 @@ export default function ClosedTradeDetail() {
   const displayHoldDays = calculateHoldDays()
 
   const totalProfit = isClosed ? tradeSet.net_profit : pnl?.total_pnl ?? null
-  const holdProfit = pnl?.floating_pnl ?? 0
+  // 已平仓：平仓盈亏 = net_profit（已含所有费用和做T收益）
+  // 未平仓：持仓盈亏 = floating_pnl（ unrealized ）
+  const holdProfit = isClosed ? tradeSet.net_profit : (pnl?.floating_pnl ?? 0)
 
   const priceLabel = isClosed ? '平仓价格' : '现价'
-  const displayPrice = isClosed ? closePrice : tradeSet.current_price
+  const realtimePrice = prices[tradeSet.stock_code]?.price
+  const displayPrice = isClosed ? closePrice : (realtimePrice ?? null)
 
   return (
     <div>
@@ -277,11 +306,11 @@ export default function ClosedTradeDetail() {
         <Descriptions bordered column={4}>
           <Descriptions.Item label="建仓日期">{tradeSet.start_date}</Descriptions.Item>
           <Descriptions.Item label="平仓日期">{tradeSet.end_date || '-'}</Descriptions.Item>
-          <Descriptions.Item label="持仓数量">
-            <Tag color="blue">{tradeSet.current_quantity}</Tag>
+          <Descriptions.Item label={isClosed ? '平仓数量' : '持仓数量'}>
+            <Tag color="blue">{isClosed ? closeQuantity : tradeSet.current_quantity}</Tag>
           </Descriptions.Item>
           <Descriptions.Item label="平均成本" contentStyle={{ fontWeight: 'bold' }}>
-            {tradeSet.avg_cost.toFixed(2)}
+            {displayAvgCost.toFixed(2)}
           </Descriptions.Item>
           <Descriptions.Item label={priceLabel} contentStyle={{ fontSize: 16, fontWeight: 'bold' }}>
             {displayPrice ? displayPrice.toFixed(2) : '-'}

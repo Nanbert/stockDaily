@@ -1,4 +1,4 @@
-import { Card, Form, InputNumber, Switch, Button, message, Spin, Input } from 'antd'
+import { Card, Form, InputNumber, Switch, Button, message, Spin } from 'antd'
 import { useState, useEffect } from 'react'
 import { configApi } from '@/api'
 import { useGameSettings } from '@/store/gameSettingsStore'
@@ -161,30 +161,6 @@ export default function Settings() {
             />
           </Form.Item>
         </Form>
-      </Card>
-
-      <Card title="通用设置" style={{ marginBottom: 16 }}>
-        <Form layout="vertical">
-          <Form.Item name="autoCalculateRisk" label="自动计算风险评分" valuePropName="checked" initialValue={true}>
-            <Switch />
-          </Form.Item>
-          <Form.Item name="riskAlertThreshold" label="风险报警阈值" initialValue={50}>
-            <Input type="number" min={0} max={100} />
-          </Form.Item>
-          <Form.Item>
-            <Button type="primary">
-              保存设置
-            </Button>
-          </Form.Item>
-        </Form>
-      </Card>
-
-      <Card title="数据管理">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <Button>导出交易数据 (CSV)</Button>
-          <Button>导入交易数据</Button>
-          <Button danger>重置所有数据</Button>
-        </div>
       </Card>
     </div>
   )

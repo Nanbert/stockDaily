@@ -33,9 +33,9 @@ impl TradeSetService {
                 stock_code, stock_name, start_date,
                 current_quantity, avg_cost, total_buy_quantity, total_sell_quantity,
                 total_buy_amount, total_sell_amount, total_commission, total_stamp_tax,
-                net_profit, profit_rate, total_t_pnl, t_count, t_success_count,
+                total_transfer_fee, net_profit, profit_rate, total_t_pnl, t_count, t_success_count,
                 buy_count, sell_count, hold_days, created_at, updated_at
-            ) VALUES (?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ?, ?)
+            ) VALUES (?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ?, ?)
             "#
         )
         .bind(&dto.stock_code)
@@ -55,7 +55,7 @@ impl TradeSetService {
         pool: &SqlitePool,
         status: Option<&str>,
     ) -> Result<Vec<TradeSet>> {
-        let mut query = QueryBuilder::new("SELECT * FROM trade_sets WHERE 1=1");
+        let mut query = QueryBuilder::new(crate::db::queries::SQL_GET_ALL_TRADE_SETS);
         bind_opt!(query, {
             status => " AND status = ",
         });
@@ -144,7 +144,7 @@ impl TradeSetService {
     /// 更新交易集统计数据
     pub async fn update_set_stats_tx(tx: &mut SqliteConnection, set_id: i64) -> Result<()> {
         let trades = sqlx::query_as::<_, TradeWithSet>(
-            "SELECT * FROM trades WHERE trade_set_id = ?"
+            crate::db::queries::SQL_GET_TRADES_BY_SET_ID
         )
         .bind(set_id)
         .fetch_all(&mut *tx)
@@ -178,7 +178,7 @@ impl TradeSetService {
         };
 
         let t_pnl: (f64,) = sqlx::query_as(
-            "SELECT COALESCE(SUM(t_pnl), 0) FROM t_trade_pairs WHERE trade_set_id = ?"
+            "SELECT COALESCE(SUM(t_pnl), 0.0) FROM t_trade_pairs WHERE trade_set_id = ?"
         )
         .bind(set_id)
         .fetch_one(&mut *tx)
@@ -201,11 +201,25 @@ impl TradeSetService {
         let net_profit = total_sell_amount - total_buy_amount - total_commission - total_stamp_tax - total_transfer_fee;
         let profit_rate = if total_buy_amount > 0.0 { net_profit / total_buy_amount } else { 0.0 };
 
+        // start_date = 最早买入日期
+        let start_date = trades.iter()
+            .filter(|t| t.trade_type == TradeType::Buy)
+            .map(|t| &t.trade_date)
+            .min()
+            .cloned()
+            .unwrap_or_else(|| Local::now().format("%Y-%m-%d").to_string());
+
+        // hold_days = start_date 到今天的天数
+        let hold_days = NaiveDate::parse_from_str(&start_date, "%Y-%m-%d")
+            .map(|d| (Local::now().date_naive() - d).num_days())
+            .unwrap_or(0);
+
         let now = Local::now().to_rfc3339();
 
         sqlx::query(
             r#"
             UPDATE trade_sets SET
+                start_date = ?,
                 current_quantity = ?,
                 avg_cost = ?,
                 total_buy_quantity = ?,
@@ -222,10 +236,12 @@ impl TradeSetService {
                 t_success_count = ?,
                 buy_count = ?,
                 sell_count = ?,
+                hold_days = ?,
                 updated_at = ?
             WHERE id = ?
             "#
         )
+        .bind(&start_date)
         .bind(current_qty)
         .bind(avg_cost)
         .bind(total_buy_qty)
@@ -242,6 +258,7 @@ impl TradeSetService {
         .bind(t_success_count.0)
         .bind(buy_count)
         .bind(sell_count)
+        .bind(hold_days)
         .bind(&now)
         .bind(set_id)
         .execute(tx)
@@ -250,23 +267,15 @@ impl TradeSetService {
         Ok(())
     }
 
-    /// 计算单个交易集的盈亏（纯计算逻辑，无IO）
-    fn calculate_pnl_for_set(set: &TradeSet) -> TradeSetPnl {
-        let hold_fee_ratio = if set.total_buy_quantity > 0.0 {
-            set.current_quantity / set.total_buy_quantity
-        } else {
-            0.0
-        };
-        let hold_fee_total =
-            set.total_commission * hold_fee_ratio + set.total_transfer_fee * hold_fee_ratio;
-
-        let floating_pnl = if set.current_price.is_some() && set.current_quantity > 0.0 {
-            (set.current_price.unwrap() - set.avg_cost) * set.current_quantity
+    /// 计算单个交易集的盈亏
+    fn calculate_pnl_for_set(set: &TradeSet, current_price: Option<f64>) -> TradeSetPnl {
+        let floating_pnl = if current_price.is_some() && set.current_quantity > 0.0 {
+            (current_price.unwrap() - set.avg_cost) * set.current_quantity
         } else {
             0.0
         };
 
-        let total_pnl = set.total_t_pnl + floating_pnl - hold_fee_total;
+        let total_pnl = set.net_profit + current_price.unwrap_or(0.0) * set.current_quantity;
 
         let total_investment = set.avg_cost * set.current_quantity;
 
@@ -277,8 +286,8 @@ impl TradeSetService {
         };
 
         TradeSetPnl {
-            hold_fee_ratio,
-            hold_fee_total,
+            hold_fee_ratio: 0.0,
+            hold_fee_total: 0.0,
             floating_pnl,
             total_pnl,
             total_investment,
@@ -291,13 +300,16 @@ impl TradeSetService {
         pool: &SqlitePool,
         set_id: i64,
     ) -> Result<TradeSetPnl> {
-        let set = sqlx::query_as::<_, TradeSet>("SELECT * FROM trade_sets WHERE id = ?")
+        let set = sqlx::query_as::<_, TradeSet>(crate::db::queries::SQL_GET_TRADE_SET_BY_ID)
             .bind(set_id)
             .fetch_one(pool)
             .await
             .map_err(|_| AppError::NotFound(format!("Trade set {} not found", set_id)))?;
 
-        Ok(Self::calculate_pnl_for_set(&set))
+        let cache = crate::services::price_cache_service::get_all_prices();
+        let price = cache.get(&set.stock_code).map(|c| c.price);
+
+        Ok(Self::calculate_pnl_for_set(&set, price))
     }
 
     /// 批量计算多个交易集的实时盈亏
@@ -322,10 +334,13 @@ impl TradeSetService {
 
         let sets = query.fetch_all(pool).await?;
 
+        let cache = crate::services::price_cache_service::get_all_prices();
+
         let results = sets
             .into_iter()
             .map(|set| {
-                let pnl = Self::calculate_pnl_for_set(&set);
+                let price = cache.get(&set.stock_code).map(|c| c.price);
+                let pnl = Self::calculate_pnl_for_set(&set, price);
                 BatchPnlResult {
                     trade_set_id: set.id,
                     hold_fee_ratio: pnl.hold_fee_ratio,
@@ -818,14 +833,14 @@ pub async fn get_position_dashboard_stats(
 ) -> Result<PositionDashboardStats> {
 
     // 1. 获取交易集信息
-    let trade_set = sqlx::query_as::<_, (String, String, String, f64, Option<f64>)>(
-        "SELECT stock_code, stock_name, start_date, avg_cost, current_price FROM trade_sets WHERE id = ?"
+    let trade_set = sqlx::query_as::<_, (String, String, String, f64)>(
+        "SELECT stock_code, stock_name, start_date, avg_cost FROM trade_sets WHERE id = ?"
     )
     .bind(trade_set_id)
     .fetch_one(pool)
     .await?;
 
-    let (stock_code, stock_name, start_date, avg_cost, db_current_price) = trade_set;
+    let (stock_code, stock_name, start_date, avg_cost) = trade_set;
 
     // 2. 获取历史K线数据（从持仓开始日期到现在）
     let klines = get_historical_kline_cached(&stock_code, 365).await?;
@@ -946,9 +961,10 @@ pub async fn get_position_dashboard_stats(
 
     // 7. 计算距离最高/最低的天数
     let today = Local::now().format("%Y-%m-%d").to_string();
-    // 优先使用数据库存储的最新价格（通过Python脚本或刷新按钮更新）
-    // 回退到K线最后一个收盘价
-    let current_price = db_current_price.unwrap_or_else(|| hold_klines.last().unwrap().close);
+    let cache = crate::services::price_cache_service::get_all_prices();
+    let current_price = cache.get(&stock_code)
+        .map(|c| c.price)
+        .unwrap_or_else(|| hold_klines.last().unwrap().close);
 
     let days_from_high = if !highest_price_date.is_empty() {
         calculate_days_diff(&highest_price_date, &today)

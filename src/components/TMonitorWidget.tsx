@@ -32,6 +32,7 @@ export default function TMonitorWidget() {
   const [edgeMode, setEdgeMode] = useState<'none' | 'left' | 'right' | 'top' | 'bottom'>('none')
   const [isHovering, setIsHovering] = useState(false)
   const dragStartRef = useRef({ x: 0, y: 0 })
+  const scrollGuardRef = useRef(false)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const prices = usePriceStore(s => s.prices)
 
@@ -229,7 +230,7 @@ export default function TMonitorWidget() {
       setIsDragging(false)
       // 拖到边缘时，延迟检测隐藏
       setTimeout(() => {
-        if (!isHovering) {
+        if (!isHovering && !scrollGuardRef.current) {
           setEdgeMode(checkEdge(position.x, position.y))
         }
       }, 100)
@@ -297,6 +298,23 @@ export default function TMonitorWidget() {
       }, 500)
     }
   }
+
+  // 滚动防护：滚动期间及滚动结束后短时间内不响应边缘检测，避免滚动导致边缘闪烁
+  useEffect(() => {
+    let scrollTimer: ReturnType<typeof setTimeout>
+    const onScroll = () => {
+      scrollGuardRef.current = true
+      clearTimeout(scrollTimer)
+      scrollTimer = setTimeout(() => {
+        scrollGuardRef.current = false
+      }, 300)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      clearTimeout(scrollTimer)
+    }
+  }, [])
 
   // 清理定时器
   useEffect(() => {
@@ -378,90 +396,88 @@ export default function TMonitorWidget() {
   }
 
   // 悬浮球（收起状态）
-  if (!isOpen) {
-    const displayPos = getDisplayPosition()
-    return (
-      <div
+  const displayPos = getDisplayPosition()
+  const floatingBall = (
+    <div
+      style={{
+        position: 'fixed',
+        ...displayPos,
+        zIndex: 9999,
+        cursor: 'grab',
+        transition: isDragging ? 'none' : 'left 0.3s ease, right 0.3s ease',
+        padding: '8px',
+      }}
+      onMouseDown={handleMouseDown}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      onDoubleClick={handleDoubleClick}
+    >
+      <Badge
+        count={signals.length}
+        size="small"
         style={{
-          position: 'fixed',
-          ...displayPos,
-          zIndex: 9999,
-          cursor: 'grab',
-          transition: isDragging ? 'none' : 'left 0.3s ease, right 0.3s ease',
-          padding: '8px',
+          position: 'absolute',
+          top: edgeMode === 'bottom' ? 'auto' : 0,
+          right: edgeMode === 'left' ? -5 : 0,
+          bottom: edgeMode === 'bottom' ? -5 : 'auto',
+          zIndex: 10000,
         }}
-        onMouseDown={handleMouseDown}
-        onMouseEnter={handleMouseEnter}
-        onMouseLeave={handleMouseLeave}
-        onDoubleClick={handleDoubleClick}
       >
-        <Badge
-          count={signals.length}
-          size="small"
+        <Tooltip title="双击打开 T 仔监控面板" placement="right">
+          <TMonitorIcon
+            size={56}
+            animated={!isDragging}
+            edgeMode={isHovering || isDragging ? 'none' : edgeMode}
+            isMonitoring={monitoringStocks.length > 0}
+          />
+        </Tooltip>
+      </Badge>
+      {/* Quote 气泡 */}
+      {showingQuote && (
+        <div
           style={{
             position: 'absolute',
-            top: edgeMode === 'bottom' ? 'auto' : 0,
-            right: edgeMode === 'left' ? -5 : 0,
-            bottom: edgeMode === 'bottom' ? -5 : 'auto',
-            zIndex: 10000,
+            bottom: '100%',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            marginBottom: '8px',
+            width: '150px',
+            maxWidth: 'calc(100vw - 40px)',
+            padding: '12px 16px',
+            background: '#fffbe6',
+            border: '1px solid #ffe58f',
+            borderRadius: '8px',
+            fontSize: '14px',
+            lineHeight: '1.6',
+            color: '#333',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+            textAlign: 'center',
+            wordBreak: 'break-word',
           }}
         >
-          <Tooltip title="双击打开 T 仔监控面板" placement="right">
-            <TMonitorIcon
-              size={56}
-              animated={!isDragging}
-              edgeMode={isHovering || isDragging ? 'none' : edgeMode}
-              isMonitoring={monitoringStocks.length > 0}
-            />
-          </Tooltip>
-        </Badge>
-        {/* Quote 气泡 */}
-        {showingQuote && (
+          {showingQuote}
+          {/* 小三角 */}
           <div
             style={{
               position: 'absolute',
-              bottom: '100%',
+              top: '100%',
               left: '50%',
               transform: 'translateX(-50%)',
-              marginBottom: '8px',
-              width: '360px',
-              maxWidth: 'calc(100vw - 40px)',
-              padding: '12px 16px',
-              background: '#fffbe6',
-              border: '1px solid #ffe58f',
-              borderRadius: '8px',
-              fontSize: '14px',
-              lineHeight: '1.6',
-              color: '#333',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-              textAlign: 'center',
-              wordBreak: 'break-word',
+              width: 0,
+              height: 0,
+              borderLeft: '6px solid transparent',
+              borderRight: '6px solid transparent',
+              borderTop: '6px solid #fffbe6',
             }}
-          >
-            {showingQuote}
-            {/* 小三角 */}
-            <div
-              style={{
-                position: 'absolute',
-                top: '100%',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                width: 0,
-                height: 0,
-                borderLeft: '6px solid transparent',
-                borderRight: '6px solid transparent',
-                borderTop: '6px solid #fffbe6',
-              }}
-            />
-          </div>
-        )}
-      </div>
-    )
-  }
+          />
+        </div>
+      )}
+    </div>
+  )
 
   // 展开面板
   const panelPos = getPanelPosition()
-  return (
+  const expandedPanel = (
     <div
       style={{
         position: 'fixed',
@@ -669,10 +685,10 @@ export default function TMonitorWidget() {
     </div>
   )
 
-  // T 仔买入提示弹窗（独立于面板展开/收起状态）
+  // 主内容 + T 仔买入提示弹窗（始终渲染，不受 return 阻断）
   return (
     <>
-      {/* 悬浮球或展开面板（上面的 isDragging / isOpen 逻辑已渲染） */}
+      {isOpen ? expandedPanel : floatingBall}
       <Modal
         title=" T 仔发现了新操作"
         open={promptVisible}
@@ -712,12 +728,12 @@ export default function TMonitorWidget() {
         {pendingPrompt && (
           <div style={{ textAlign: 'center', padding: '8px 0' }}>
             <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>
-              {pendingPrompt!.stock_name}（{pendingPrompt!.stock_code}）
+              {pendingPrompt.stock_name}（{pendingPrompt.stock_code}）
             </div>
             <div style={{ color: '#666', lineHeight: 2 }}>
-              <div>买入价格：<strong style={{ color: '#333' }}>¥{pendingPrompt!.price.toFixed(2)}</strong></div>
-              <div>买入数量：<strong style={{ color: '#333' }}>{pendingPrompt!.quantity} 股</strong></div>
-              <div>交易日期：<strong style={{ color: '#333' }}>{pendingPrompt!.trade_date}</strong></div>
+              <div>买入价格：<strong style={{ color: '#333' }}>¥{pendingPrompt.price.toFixed(2)}</strong></div>
+              <div>买入数量：<strong style={{ color: '#333' }}>{pendingPrompt.quantity} 股</strong></div>
+              <div>交易日期：<strong style={{ color: '#333' }}>{pendingPrompt.trade_date}</strong></div>
             </div>
             <div style={{ marginTop: 12, padding: 10, background: '#fff7e6', borderRadius: 4, fontSize: 13, color: '#faad14' }}>
               发现你买入了这只股票，是做 T 吗？需要我帮你监控吗？

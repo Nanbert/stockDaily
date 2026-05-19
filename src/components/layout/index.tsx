@@ -27,7 +27,6 @@ interface Props {
 interface PositionInfo {
   stock_code: string
   stock_name: string
-  current_price: number | null
   updated_at: string
 }
 
@@ -44,13 +43,14 @@ export default function AppLayout({ children }: Props) {
   } = theme.useToken()
 
   const prices = usePriceStore(s => s.prices)
-  const startPriceRefresh = usePriceStore(s => s.startAutoRefresh)
-  const stopPriceRefresh = usePriceStore(s => s.stopAutoRefresh)
+  const startAutoRefresh = usePriceStore(s => s.startAutoRefresh)
+  const stopAutoRefresh = usePriceStore(s => s.stopAutoRefresh)
 
+  
   useEffect(() => {
-    startPriceRefresh()
-    return () => stopPriceRefresh()
-  }, [startPriceRefresh, stopPriceRefresh])
+    startAutoRefresh()
+    return () => stopAutoRefresh()
+  }, [startAutoRefresh, stopAutoRefresh])
 
   const siderWidth = collapsed ? 80 : 200
 
@@ -66,13 +66,7 @@ export default function AppLayout({ children }: Props) {
   const loadPositions = async () => {
     try {
       const data = await positionApi.getPositions()
-      const positions = (data || []) as PositionInfo[]
-      const merged = positions.map(p => ({
-        ...p,
-        current_price: prices[p.stock_code]?.price ?? p.current_price,
-        updated_at: prices[p.stock_code]?.timestamp ?? p.updated_at,
-      }))
-      setPositions(merged)
+      setPositions((data || []) as PositionInfo[])
     } catch (e) {
       console.error('加载持仓失败:', e)
     }
@@ -81,17 +75,6 @@ export default function AppLayout({ children }: Props) {
   useEffect(() => {
     loadPositions()
   }, [])
-
-  // 当价格缓存更新时，重新合并持仓价格显示
-  useEffect(() => {
-    if (positions.length === 0) return
-    const merged = positions.map(p => ({
-      ...p,
-      current_price: prices[p.stock_code]?.price ?? p.current_price,
-      updated_at: prices[p.stock_code]?.timestamp ?? p.updated_at,
-    }))
-    setPositions(merged)
-  }, [prices])
 
   // 加载止损触发数量（用默认安全区算法，与止损监控页默认一致）
   const loadStopLossTriggered = async () => {
@@ -264,7 +247,7 @@ export default function AppLayout({ children }: Props) {
           top: 0,
           height: '100vh',
           zIndex: 1000,
-          overflowY: 'auto',
+          overflowY: 'visible',
           display: 'flex',
           flexDirection: 'column',
         }}
@@ -323,19 +306,23 @@ export default function AppLayout({ children }: Props) {
               {/* 持仓价格列表 */}
               <div style={{ padding: '0 12px', maxHeight: '120px', overflowY: 'auto' }}>
                 {positions.length > 0 ? (
-                  positions.map((p, idx) => (
+                  positions.map((p, idx) => {
+                    const displayPrice = prices[p.stock_code]?.price
+                    const displayTime = prices[p.stock_code]?.timestamp ?? p.updated_at
+                    return (
                     <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 0', fontSize: '11px' }}>
                       <span style={{ color: 'rgba(255,255,255,0.65)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {p.stock_name}
                       </span>
-                      <span style={{ color: p.current_price && p.current_price > 0 ? '#52c41a' : 'rgba(255,255,255,0.45)', fontWeight: 'bold', marginLeft: '8px' }}>
-                        {p.current_price ? p.current_price.toFixed(2) : '--'}
+                      <span style={{ color: displayPrice && displayPrice > 0 ? '#52c41a' : 'rgba(255,255,255,0.45)', fontWeight: 'bold', marginLeft: '8px' }}>
+                        {displayPrice ? displayPrice.toFixed(2) : '--'}
                       </span>
                       <span style={{ color: 'rgba(255,255,255,0.35)', marginLeft: '8px' }}>
-                        {dayjs(p.updated_at).add(8, 'hour').format('MM-DD HH:mm')}
+                        {displayTime ? dayjs(displayTime).format('MM-DD HH:mm') : '--'}
                       </span>
                     </div>
-                  ))
+                    )
+                  })
                 ) : (
                   <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: '11px', padding: '8px 0' }}>
                     暂无持仓
@@ -354,7 +341,7 @@ export default function AppLayout({ children }: Props) {
             padding: 24,
             minHeight: 280,
             background: colorBgContainer,
-            overflow: 'auto',
+            overflow: 'visible',
           }}
         >
           {children}

@@ -1,29 +1,29 @@
 import { useState, useEffect } from 'react'
-import { Table, Button, Space, message, Popconfirm, Spin } from 'antd'
+import { Table, Button, Space, message, Popconfirm, Spin, Checkbox } from 'antd'
 import { EditOutlined, DeleteOutlined } from '@ant-design/icons'
-import { tradeApi, positionApi } from '@/api'
+import { tradeApi } from '@/api'
+import { usePriceStore, useRefresh } from '@/stores'
+import { useDataChangeListener } from '@/hooks/useDataChangeListener'
 import TradeForm from '@/components/TradeForm'
 import PageHeader from '@/components/PageHeader'
-import type { Trade, Position, CreateTradeDto, UpdateTradeDto } from '@/types'
+import type { Trade, CreateTradeDto, UpdateTradeDto } from '@/types'
 
 export default function TradeList() {
   const [trades, setTrades] = useState<Trade[]>([])
-  const [positions, setPositions] = useState<Position[]>([])
   const [loading, setLoading] = useState(true)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null)
+  const [showClosed, setShowClosed] = useState(false)
+  const prices = usePriceStore(s => s.prices)
 
   const loadData = async () => {
     try {
-      const [tradesResult, positionsData] = await Promise.all([
-        tradeApi.getTrades({
-          page: 1,
-          pageSize: 1000,
-        }),
-        positionApi.getPositions(),
-      ])
-      setTrades(tradesResult[0] || [])
-      setPositions(positionsData || [])
+      const [tradesResult] = await tradeApi.getTrades({
+        page: 1,
+        pageSize: 1000,
+        includeClosed: showClosed,
+      })
+      setTrades(tradesResult || [])
     } catch (e) {
       console.error('加载交易记录失败:', e)
       message.error('加载交易记录失败')
@@ -33,9 +33,12 @@ export default function TradeList() {
     }
   }
 
+  const { refreshKey } = useRefresh()
+  useDataChangeListener()
+
   useEffect(() => {
     loadData()
-  }, [])
+  }, [refreshKey, showClosed])
 
   const handleSubmit = async (tradeData: CreateTradeDto | UpdateTradeDto) => {
     try {
@@ -101,6 +104,14 @@ export default function TradeList() {
       key: 'quantity',
     },
     {
+      title: '现价',
+      key: 'current_price',
+      render: (_: any, record: Trade) => {
+        const cached = prices[record.stock_code]?.price
+        return cached ? <span style={{ color: cached >= record.price ? '#52c41a' : '#ff4d4f' }}>{cached.toFixed(2)}</span> : '-'
+      },
+    },
+    {
       title: '价格',
       dataIndex: 'price',
       key: 'price',
@@ -159,6 +170,9 @@ export default function TradeList() {
         }}
         addText="添加交易"
       />
+      <Checkbox checked={showClosed} onChange={e => setShowClosed(e.target.checked)} style={{ marginBottom: 12 }}>
+        显示已平仓
+      </Checkbox>
       <Table
         columns={columns}
         dataSource={trades}
@@ -168,7 +182,6 @@ export default function TradeList() {
       <TradeForm
         visible={isModalOpen}
         editingTrade={editingTrade}
-        positions={positions}
         onCancel={() => {
           setIsModalOpen(false)
           setEditingTrade(null)

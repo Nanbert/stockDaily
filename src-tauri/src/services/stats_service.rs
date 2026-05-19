@@ -10,9 +10,9 @@ pub async fn get_basic_stats(pool: &SqlitePool) -> Result<BasicStats> {
             COUNT(*) as total_trades,
             COUNT(CASE WHEN trade_type = 'SELL' AND realized_pnl > 0 THEN 1 END) as win_trades,
             COUNT(CASE WHEN trade_type = 'SELL' AND realized_pnl <= 0 THEN 1 END) as lose_trades,
-            COALESCE(SUM(CASE WHEN trade_type = 'SELL' THEN realized_pnl END), 0) as total_pnl,
-            COALESCE(MAX(CASE WHEN trade_type = 'SELL' THEN realized_pnl END), 0) as max_profit,
-            COALESCE(MIN(CASE WHEN trade_type = 'SELL' THEN realized_pnl END), 0) as max_loss
+            COALESCE(SUM(CASE WHEN trade_type = 'SELL' THEN realized_pnl END), 0.0) as total_pnl,
+            COALESCE(MAX(CASE WHEN trade_type = 'SELL' THEN realized_pnl END), 0.0) as max_profit,
+            COALESCE(MIN(CASE WHEN trade_type = 'SELL' THEN realized_pnl END), 0.0) as max_loss
         FROM trades
         "#
     )
