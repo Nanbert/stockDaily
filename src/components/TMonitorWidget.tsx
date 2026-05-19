@@ -2,9 +2,18 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { Card, Tag, Badge, Button, message, Tooltip, Modal, InputNumber } from 'antd'
 import { ClearOutlined } from '@ant-design/icons'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
-import { gameApi, TMonitorSignal, TMonitorState } from '@/api'
+import { listen } from '@tauri-apps/api/event'
+import { gameApi, TMonitorSignal, TMonitorState, TMonitorType, quoteApi } from '@/api'
 import TMonitorIcon from './TMonitorIcon'
 import { usePriceStore } from '@/stores'
+
+interface TMonitorPromptEvent {
+  stock_code: string
+  stock_name: string
+  price: number
+  quantity: number
+  trade_date: string
+}
 
 const REFRESH_INTERVAL = 12 * 1000 // 12秒刷新一次
 const EDGE_THRESHOLD = 50 // 距离边缘多少像素开始吸附
@@ -26,6 +35,15 @@ export default function TMonitorWidget() {
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const prices = usePriceStore(s => s.prices)
 
+  // Quote 气泡展示
+  const [showingQuote, setShowingQuote] = useState<string | null>(null)
+  const isUserActiveRef = useRef(false)
+  const quoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // T 仔提示弹窗状态
+  const [promptVisible, setPromptVisible] = useState(false)
+  const [pendingPrompt, setPendingPrompt] = useState<TMonitorPromptEvent | null>(null)
+
   // 发送系统通知
   const notify = useCallback(async (title: string, body: string) => {
     let granted = await isPermissionGranted()
@@ -37,6 +55,19 @@ export default function TMonitorWidget() {
       sendNotification({ title, body })
     }
   }, [])
+
+  // 监听买入操作，弹出 T 仔提示
+  useEffect(() => {
+    const unlisten = listen<TMonitorPromptEvent>('t-monitor-prompt', (event) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const trade = (event as any).payload as TMonitorPromptEvent
+      // 已在监控中则不再提示
+      if (monitoringStocks.some(s => s.stock_code === trade.stock_code)) return
+      setPendingPrompt(trade)
+      setPromptVisible(true)
+    })
+    return () => { void unlisten.then(unsub => unsub()) }
+  }, [monitoringStocks])
 
   // 确认卖出
   const handleConfirmSell = useCallback(async (stock: TMonitorState, sellPrice: number) => {
@@ -277,6 +308,47 @@ export default function TMonitorWidget() {
     }
   }, [])
 
+  // 用户活跃检测：监听 mousemove/click/scroll，随机展示 quote
+  useEffect(() => {
+    const markActive = () => {
+      isUserActiveRef.current = true
+      // 如果已有定时器，清除并重置
+      if (quoteTimerRef.current) {
+        clearTimeout(quoteTimerRef.current)
+      }
+      // 随机 2-5 分钟后展示 quote
+      const delay = (2 + Math.random() * 3) * 60 * 1000
+      quoteTimerRef.current = setTimeout(async () => {
+        isUserActiveRef.current = false
+        // 仅在没有新信号且无监控中股票时展示
+        if (signals.length === 0 && monitoringStocks.length === 0) {
+          try {
+            const q = await quoteApi.getRandomQuote()
+            if (q) {
+              setShowingQuote(q.content)
+              // 气泡显示 4 秒后消失
+              setTimeout(() => setShowingQuote(null), 4000)
+            }
+          } catch {
+            // 静默失败，不影响主功能
+          }
+        }
+        quoteTimerRef.current = null
+      }, delay)
+    }
+
+    window.addEventListener('mousemove', markActive, { passive: true })
+    window.addEventListener('click', markActive, { passive: true })
+    window.addEventListener('scroll', markActive, { passive: true })
+
+    return () => {
+      window.removeEventListener('mousemove', markActive)
+      window.removeEventListener('click', markActive)
+      window.removeEventListener('scroll', markActive)
+      if (quoteTimerRef.current) clearTimeout(quoteTimerRef.current)
+    }
+  }, [signals.length, monitoringStocks.length])
+
   // 获取提醒级别对应的颜色
   const getLevelColor = (level: string) => {
     switch (level) {
@@ -358,6 +430,44 @@ export default function TMonitorWidget() {
             />
           </Tooltip>
         </Badge>
+        {/* Quote 气泡 */}
+        {showingQuote && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '100%',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              marginBottom: '8px',
+              maxWidth: '200px',
+              padding: '8px 12px',
+              background: '#fffbe6',
+              border: '1px solid #ffe58f',
+              borderRadius: '8px',
+              fontSize: '12px',
+              lineHeight: '1.5',
+              color: '#333',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+              textAlign: 'center',
+            }}
+          >
+            {showingQuote}
+            {/* 小三角 */}
+            <div
+              style={{
+                position: 'absolute',
+                top: '100%',
+                left: '50%',
+                transform: 'translateX(-50%)',
+                width: 0,
+                height: 0,
+                borderLeft: '6px solid transparent',
+                borderRight: '6px solid transparent',
+                borderTop: '6px solid #fffbe6',
+              }}
+            />
+          </div>
+        )}
       </div>
     )
   }
@@ -552,7 +662,82 @@ export default function TMonitorWidget() {
             </div>
           )}
         </div>
+
+        {/* T仔语录（面板内） */}
+        {showingQuote && (
+          <div style={{
+            marginTop: 12,
+            padding: '10px 12px',
+            background: '#fffbe6',
+            borderRadius: '8px',
+            border: '1px solid #ffe58f',
+            fontSize: '12px',
+            textAlign: 'center',
+            color: '#666',
+          }}>
+            {showingQuote}
+          </div>
+        )}
       </Card>
     </div>
+  )
+
+  // T 仔买入提示弹窗（独立于面板展开/收起状态）
+  return (
+    <>
+      {/* 悬浮球或展开面板（上面的 isDragging / isOpen 逻辑已渲染） */}
+      <Modal
+        title=" T 仔发现了新操作"
+        open={promptVisible}
+        onCancel={() => setPromptVisible(false)}
+        footer={[
+          <Button key="no" onClick={() => setPromptVisible(false)}>
+            不是做T
+          </Button>,
+          <Button
+            key="yes"
+            type="primary"
+            onClick={async () => {
+              if (!pendingPrompt) return
+              try {
+                await gameApi.tMonitorStart({
+                  stockCode: pendingPrompt.stock_code,
+                  stockName: pendingPrompt.stock_name,
+                  monitorType: TMonitorType.IntraDay,
+                  buyPrice: pendingPrompt.price,
+                  buyQuantity: pendingPrompt.quantity,
+                })
+                message.success(`已开始监控 ${pendingPrompt.stock_name}`)
+                setPromptVisible(false)
+                setPendingPrompt(null)
+                // 刷新监控列表
+                const stocks = await gameApi.tMonitorGetMonitoringStocks()
+                setMonitoringStocks(stocks)
+              } catch (e: any) {
+                message.error('开始监控失败: ' + e)
+              }
+            }}
+          >
+            是的，开始监控
+          </Button>,
+        ]}
+      >
+        {pendingPrompt && (
+          <div style={{ textAlign: 'center', padding: '8px 0' }}>
+            <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>
+              {pendingPrompt!.stock_name}（{pendingPrompt!.stock_code}）
+            </div>
+            <div style={{ color: '#666', lineHeight: 2 }}>
+              <div>买入价格：<strong style={{ color: '#333' }}>¥{pendingPrompt!.price.toFixed(2)}</strong></div>
+              <div>买入数量：<strong style={{ color: '#333' }}>{pendingPrompt!.quantity} 股</strong></div>
+              <div>交易日期：<strong style={{ color: '#333' }}>{pendingPrompt!.trade_date}</strong></div>
+            </div>
+            <div style={{ marginTop: 12, padding: 10, background: '#fff7e6', borderRadius: 4, fontSize: 13, color: '#faad14' }}>
+              发现你买入了这只股票，是做 T 吗？需要我帮你监控吗？
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
   )
 }
