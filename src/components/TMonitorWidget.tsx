@@ -26,6 +26,8 @@ export default function TMonitorWidget() {
   const [isOpen, setIsOpen] = useState(false)
   const [signals, setSignals] = useState<TMonitorSignal[]>([])
   const [monitoringStocks, setMonitoringStocks] = useState<TMonitorState[]>([])
+  const monitoringStocksRef = useRef(monitoringStocks)
+  useEffect(() => { monitoringStocksRef.current = monitoringStocks }, [monitoringStocks])
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [position, setPosition] = useState({ x: 20, y: 100 })
   const [isDragging, setIsDragging] = useState(false)
@@ -58,16 +60,17 @@ export default function TMonitorWidget() {
 
   // 监听买入操作，弹出 T 仔提示
   useEffect(() => {
-    const unlisten = listen<TMonitorPromptEvent>('t-monitor-prompt', (event) => {
+    let unlistenFn: (() => void) | null = null;
+    listen<TMonitorPromptEvent>('t-monitor-prompt', (event) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const trade = (event as any).payload as TMonitorPromptEvent
       // 已在监控中则不再提示
-      if (monitoringStocks.some(s => s.stock_code === trade.stock_code)) return
+      if (monitoringStocksRef.current.some(s => s.stock_code === trade.stock_code)) return
       setPendingPrompt(trade)
       setPromptVisible(true)
-    })
-    return () => { void unlisten.then(unsub => unsub()) }
-  }, [monitoringStocks])
+    }).then(fn => { unlistenFn = fn });
+    return () => { unlistenFn?.(); };
+  }, [])
 
   // 确认卖出
   const handleConfirmSell = useCallback(async (stock: TMonitorState, sellPrice: number) => {

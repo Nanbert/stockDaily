@@ -85,6 +85,7 @@ pub struct TMonitorState {
     // 提醒状态
     pub last_alert_level: Option<TAlertLevel>,
     pub alert_count: i32,
+    pub last_indicator_signal: Option<String>, // 防指标信号重复刷屏
     // 时间
     pub hold_duration_minutes: i64,
     pub last_update: String,
@@ -197,6 +198,7 @@ impl TMonitorService {
             kdj,
             last_alert_level: None,
             alert_count: 0,
+            last_indicator_signal: None,
             hold_duration_minutes: 0,
             last_update: now,
             price_bars,
@@ -222,7 +224,7 @@ impl TMonitorService {
         price: f64,
     ) -> Option<TMonitorSignal> {
         // 第一步：获取并更新状态
-        let (state_clone, need_update) = {
+        let (mut state_clone, need_update) = {
             let state = match self.monitoring_stocks.get_mut(stock_code) {
                 Some(s) => s,
                 None => return None,
@@ -315,7 +317,7 @@ impl TMonitorService {
             return None;
         }
 
-        let signal = Self::create_alert_signal(&state_clone)?;
+        let signal = Self::create_alert_signal(&mut state_clone)?;
 
         // 添加到信号列表
         self.signals.push(signal.clone());
@@ -323,17 +325,18 @@ impl TMonitorService {
             self.signals.remove(0);
         }
 
-        // 更新 alert_count 和 last_alert_level
+        // 同步状态回实际监控数据
         if let Some(state) = self.monitoring_stocks.get_mut(stock_code) {
             state.last_alert_level = Some(signal.level);
             state.alert_count += 1;
+            state.last_indicator_signal = state_clone.last_indicator_signal.clone();
         }
 
         Some(signal)
     }
 
     /// 创建提醒信号
-    fn create_alert_signal(state: &TMonitorState) -> Option<TMonitorSignal> {
+    fn create_alert_signal(state: &mut TMonitorState) -> Option<TMonitorSignal> {
         // 检查指标信号（优先）
         let indicator_signal = Self::create_indicator_signal(state);
         if indicator_signal.is_some() {
@@ -399,42 +402,51 @@ impl TMonitorService {
         })
     }
 
-    /// 创建指标信号
-    fn create_indicator_signal(state: &TMonitorState) -> Option<TMonitorSignal> {
-        // MACD 信号
-        let msg = match state.macd.signal {
-            MacdSignal::GoldenCross => Some("📈 MACD 金叉！考虑买入/加仓"),
-            MacdSignal::DeathCross => Some("📉 MACD 死叉！考虑卖出/观望"),
+    /// 创建指标信号（带去重，相同信号只返回一次；信号消失后重新追踪）
+    fn create_indicator_signal(state: &mut TMonitorState) -> Option<TMonitorSignal> {
+        let signal_key = match state.macd.signal {
+            MacdSignal::GoldenCross => Some("macd_golden"),
+            MacdSignal::DeathCross => Some("macd_death"),
+            MacdSignal::AboveZero => Some("macd_above_zero"),
+            MacdSignal::BelowZero => Some("macd_below_zero"),
             _ => None,
-        };
+        }.or(match state.kdj.signal {
+            KdjSignal::OverBought => Some("kdj_overbought"),
+            KdjSignal::OverSold => Some("kdj_over_sold"),
+            KdjSignal::GoldenCross => Some("kdj_golden"),
+            KdjSignal::DeathCross => Some("kdj_death"),
+            _ => None,
+        });
 
-        if let Some(message) = msg {
-            return Some(TMonitorSignal {
-                id: format!("signal_{}", chrono::Local::now().timestamp_millis()),
-                stock_code: state.stock_code.clone(),
-                stock_name: state.stock_name.clone(),
-                level: TAlertLevel::Rational,
-                message: message.to_string(),
-                current_price: state.current_price,
-                profit_percent: state.profit_percent,
-                drawdown_from_peak: state.drawdown_from_peak,
-                macd_signal: format!("{:?}", state.macd.signal),
-                kdj_signal: format!("{:?}", state.kdj.signal),
-                timestamp: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
-                is_read: false,
-            });
+        // 当前无指标信号，清除追踪（允许下次重新进入时触发）
+        if signal_key.is_none() {
+            state.last_indicator_signal = None;
+            return None;
         }
 
-        // KDJ 信号
-        let msg = match state.kdj.signal {
-            KdjSignal::OverBought => Some("⚠️ KDJ 超买！考虑止盈"),
-            KdjSignal::OverSold => Some("✅ KDJ 超卖！考虑低吸"),
-            KdjSignal::GoldenCross => Some("📈 KDJ 金叉！买入信号"),
-            KdjSignal::DeathCross => Some("📉 KDJ 死叉！卖出信号"),
-            _ => None,
+        // 与上次相同则跳过（持续状态不重复提醒）
+        if signal_key.as_ref().map(|s| s.to_string()) == state.last_indicator_signal {
+            return None;
+        }
+
+        let message = match state.macd.signal {
+            MacdSignal::GoldenCross => "📈 MACD 金叉！考虑买入/加仓",
+            MacdSignal::DeathCross => "📉 MACD 死叉！考虑卖出/观望",
+            MacdSignal::AboveZero => "📈 MACD DIF 上穿零轴！趋势转强",
+            MacdSignal::BelowZero => "📉 MACD DIF 下穿零轴！趋势转弱",
+            _ => match state.kdj.signal {
+                KdjSignal::OverBought => "⚠️ KDJ 超买！考虑止盈",
+                KdjSignal::OverSold => "✅ KDJ 超卖！考虑低吸",
+                KdjSignal::GoldenCross => "📈 KDJ 金叉！买入信号",
+                KdjSignal::DeathCross => "📉 KDJ 死叉！卖出信号",
+                _ => return None,
+            },
         };
 
-        msg.map(|message| TMonitorSignal {
+        // 记录本次信号
+        state.last_indicator_signal = signal_key.map(|s| s.to_string());
+
+        Some(TMonitorSignal {
             id: format!("signal_{}", chrono::Local::now().timestamp_millis()),
             stock_code: state.stock_code.clone(),
             stock_name: state.stock_name.clone(),
