@@ -42,9 +42,9 @@ export default function TMonitorWidget() {
   const [showingQuote, setShowingQuote] = useState<string | null>(null)
   const quoteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // T 仔提示弹窗状态
-  const [promptVisible, setPromptVisible] = useState(false)
+  // T 仔做T提示气泡状态
   const [pendingPrompt, setPendingPrompt] = useState<TMonitorPromptEvent | null>(null)
+  const promptDismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // 发送系统通知
   const notify = useCallback(async (title: string, body: string) => {
@@ -58,7 +58,40 @@ export default function TMonitorWidget() {
     }
   }, [])
 
-  // 监听买入操作，弹出 T 仔提示
+  // 确认开始做T监控
+  const handlePromptYes = useCallback(async () => {
+    if (!pendingPrompt) return
+    if (promptDismissTimerRef.current) {
+      clearTimeout(promptDismissTimerRef.current)
+      promptDismissTimerRef.current = null
+    }
+    try {
+      await gameApi.tMonitorStart({
+        stockCode: pendingPrompt.stock_code,
+        stockName: pendingPrompt.stock_name,
+        monitorType: TMonitorType.IntraDay,
+        buyPrice: pendingPrompt.price,
+        buyQuantity: pendingPrompt.quantity,
+      })
+      message.success(`已开始监控 ${pendingPrompt.stock_name}`)
+      setPendingPrompt(null)
+      const stocks = await gameApi.tMonitorGetMonitoringStocks()
+      setMonitoringStocks(stocks)
+    } catch (e: any) {
+      message.error('开始监控失败: ' + e)
+    }
+  }, [pendingPrompt])
+
+  // 拒绝做T监控
+  const handlePromptNo = useCallback(() => {
+    if (promptDismissTimerRef.current) {
+      clearTimeout(promptDismissTimerRef.current)
+      promptDismissTimerRef.current = null
+    }
+    setPendingPrompt(null)
+  }, [])
+
+  // 监听买入操作，弹出 T 仔气泡提示
   useEffect(() => {
     let unlistenFn: (() => void) | null = null;
     listen<TMonitorPromptEvent>('t-monitor-prompt', (event) => {
@@ -66,8 +99,11 @@ export default function TMonitorWidget() {
       const trade = (event as any).payload as TMonitorPromptEvent
       // 已在监控中则不再提示
       if (monitoringStocksRef.current.some(s => s.stock_code === trade.stock_code)) return
+      // 清除之前的定时器
+      if (promptDismissTimerRef.current) clearTimeout(promptDismissTimerRef.current)
       setPendingPrompt(trade)
-      setPromptVisible(true)
+      // 6秒后自动消失
+      promptDismissTimerRef.current = setTimeout(() => setPendingPrompt(null), 6000)
     }).then(fn => { unlistenFn = fn });
     return () => { unlistenFn?.(); };
   }, [])
@@ -325,6 +361,9 @@ export default function TMonitorWidget() {
       if (hideTimerRef.current) {
         clearTimeout(hideTimerRef.current)
       }
+      if (promptDismissTimerRef.current) {
+        clearTimeout(promptDismissTimerRef.current)
+      }
     }
   }, [])
 
@@ -380,7 +419,7 @@ export default function TMonitorWidget() {
 
   // 计算实际显示位置（边缘隐藏时偏移）
   const getDisplayPosition = () => {
-    if (isOpen || isDragging || isHovering || edgeMode === 'none') {
+    if (isOpen || isDragging || isHovering || edgeMode === 'none' || pendingPrompt) {
       return { right: 'auto', left: position.x, top: position.y, bottom: 'auto' }
     }
     // 边缘隐藏模式
@@ -435,8 +474,58 @@ export default function TMonitorWidget() {
           />
         </Tooltip>
       </Badge>
-      {/* Quote 气泡 */}
-      {showingQuote && (
+      {/* 做T提示气泡（优先级高于 Quote） */}
+      {pendingPrompt && (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: '100%',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            marginBottom: '8px',
+            width: '280px',
+            maxWidth: 'calc(100vw - 40px)',
+            padding: '12px 16px',
+            background: '#fffbe6',
+            border: '1px solid #ffe58f',
+            borderRadius: '8px',
+            fontSize: '13px',
+            lineHeight: '1.5',
+            color: '#333',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
+          }}
+        >
+          <div style={{ fontWeight: 600, textAlign: 'center', marginBottom: 6 }}>
+            {pendingPrompt.stock_name}（{pendingPrompt.stock_code}）
+          </div>
+          <div style={{ fontSize: 12, color: '#666', textAlign: 'center', marginBottom: 8 }}>
+            买入 ¥{pendingPrompt.price.toFixed(2)} × {pendingPrompt.quantity}股
+          </div>
+          <div style={{ textAlign: 'center', fontSize: 13, color: '#d48806', marginBottom: 12 }}>
+            是做 T 吗？需要我帮你监控吗？
+          </div>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+            <Button size="small" onClick={handlePromptNo}>不是做T</Button>
+            <Button size="small" type="primary" onClick={handlePromptYes}>开始监控</Button>
+          </div>
+          {/* 小三角 */}
+          <div
+            style={{
+              position: 'absolute',
+              top: '100%',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              width: 0,
+              height: 0,
+              borderLeft: '6px solid transparent',
+              borderRight: '6px solid transparent',
+              borderTop: '6px solid #fffbe6',
+            }}
+          />
+        </div>
+      )}
+      {/* Quote 气泡（prompt 气泡显示时不重复显示） */}
+      {!pendingPrompt && showingQuote && (
         <div
           style={{
             position: 'absolute',
@@ -520,6 +609,31 @@ export default function TMonitorWidget() {
           boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
         }}
       >
+        {/* 做T提示气泡（面板内） */}
+        {pendingPrompt && (
+          <div style={{
+            marginBottom: 12,
+            padding: '10px 12px',
+            background: '#fffbe6',
+            border: '1px solid #ffe58f',
+            borderRadius: '8px',
+            fontSize: '12px',
+          }}>
+            <div style={{ fontWeight: 600, textAlign: 'center', marginBottom: 4 }}>
+              {pendingPrompt.stock_name}（{pendingPrompt.stock_code}）
+            </div>
+            <div style={{ fontSize: 11, color: '#666', textAlign: 'center', marginBottom: 6 }}>
+              买入 ¥{pendingPrompt.price.toFixed(2)} × {pendingPrompt.quantity}股
+            </div>
+            <div style={{ textAlign: 'center', fontSize: 12, color: '#d48806', marginBottom: 8 }}>
+              是做 T 吗？需要我帮你监控吗？
+            </div>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+              <Button size="small" onClick={handlePromptNo}>不是做T</Button>
+              <Button size="small" type="primary" onClick={handlePromptYes}>开始监控</Button>
+            </div>
+          </div>
+        )}
         {/* 监控中的股票 */}
         <div style={{ marginBottom: 16 }}>
           <div style={{
@@ -578,32 +692,51 @@ export default function TMonitorWidget() {
                     ¥{displayPrice.toFixed(2)}
                   </div>
                 </div>
-                <Button
-                  size="small"
-                  type="link"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    Modal.confirm({
-                      title: `确认 ${stock.stock_name} 卖出价格`,
-                      content: (
-                        <InputNumber
-                          id={`sell-price-${stock.stock_code}`}
-                          defaultValue={displayPrice}
-                          step={0.01}
-                          style={{ width: '100%' }}
-                          min={0}
-                        />
-                      ),
-                      onOk: async () => {
-                        const input = document.getElementById(`sell-price-${stock.stock_code}`) as HTMLInputElement
-                        const sellPrice = Number(input?.value || displayPrice)
-                        await handleConfirmSell(stock, sellPrice)
-                      },
-                    })
-                  }}
-                >
-                  确认卖出
-                </Button>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <Button
+                    size="small"
+                    type="link"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      Modal.confirm({
+                        title: `确认 ${stock.stock_name} 卖出价格`,
+                        content: (
+                          <InputNumber
+                            id={`sell-price-${stock.stock_code}`}
+                            defaultValue={displayPrice}
+                            step={0.01}
+                            style={{ width: '100%' }}
+                            min={0}
+                          />
+                        ),
+                        onOk: async () => {
+                          const input = document.getElementById(`sell-price-${stock.stock_code}`) as HTMLInputElement
+                          const sellPrice = Number(input?.value || displayPrice)
+                          await handleConfirmSell(stock, sellPrice)
+                        },
+                      })
+                    }}
+                  >
+                    确认卖出
+                  </Button>
+                  <Button
+                    size="small"
+                    danger
+                    type="link"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      gameApi.tMonitorStop(stock.stock_code).then(async () => {
+                        message.success(`已停止监控 ${stock.stock_name}`)
+                        const stocks = await gameApi.tMonitorGetMonitoringStocks()
+                        setMonitoringStocks(stocks)
+                      }).catch((err: any) => {
+                        message.error('停止监控失败: ' + err)
+                      })
+                    }}
+                  >
+                    停止
+                  </Button>
+                </div>
               </div>
               );
             })
@@ -688,62 +821,10 @@ export default function TMonitorWidget() {
     </div>
   )
 
-  // 主内容 + T 仔买入提示弹窗（始终渲染，不受 return 阻断）
+  // 主内容
   return (
     <>
       {isOpen ? expandedPanel : floatingBall}
-      <Modal
-        title=" T 仔发现了新操作"
-        open={promptVisible}
-        onCancel={() => setPromptVisible(false)}
-        footer={[
-          <Button key="no" onClick={() => setPromptVisible(false)}>
-            不是做T
-          </Button>,
-          <Button
-            key="yes"
-            type="primary"
-            onClick={async () => {
-              if (!pendingPrompt) return
-              try {
-                await gameApi.tMonitorStart({
-                  stockCode: pendingPrompt.stock_code,
-                  stockName: pendingPrompt.stock_name,
-                  monitorType: TMonitorType.IntraDay,
-                  buyPrice: pendingPrompt.price,
-                  buyQuantity: pendingPrompt.quantity,
-                })
-                message.success(`已开始监控 ${pendingPrompt.stock_name}`)
-                setPromptVisible(false)
-                setPendingPrompt(null)
-                // 刷新监控列表
-                const stocks = await gameApi.tMonitorGetMonitoringStocks()
-                setMonitoringStocks(stocks)
-              } catch (e: any) {
-                message.error('开始监控失败: ' + e)
-              }
-            }}
-          >
-            是的，开始监控
-          </Button>,
-        ]}
-      >
-        {pendingPrompt && (
-          <div style={{ textAlign: 'center', padding: '8px 0' }}>
-            <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>
-              {pendingPrompt.stock_name}（{pendingPrompt.stock_code}）
-            </div>
-            <div style={{ color: '#666', lineHeight: 2 }}>
-              <div>买入价格：<strong style={{ color: '#333' }}>¥{pendingPrompt.price.toFixed(2)}</strong></div>
-              <div>买入数量：<strong style={{ color: '#333' }}>{pendingPrompt.quantity} 股</strong></div>
-              <div>交易日期：<strong style={{ color: '#333' }}>{pendingPrompt.trade_date}</strong></div>
-            </div>
-            <div style={{ marginTop: 12, padding: 10, background: '#fff7e6', borderRadius: 4, fontSize: 13, color: '#faad14' }}>
-              发现你买入了这只股票，是做 T 吗？需要我帮你监控吗？
-            </div>
-          </div>
-        )}
-      </Modal>
     </>
   )
 }
