@@ -1,27 +1,28 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Input, Progress, message } from 'antd'
-import disciplines from '@/data/disciplines.json'
 import { todayStr, STORAGE_KEY_COMPLETED, STORAGE_KEY_SKIPPED } from '@/utils/discipline'
-
-interface Discipline {
-  id: string
-  content: string
-  enabled: boolean
-}
-
-const enabledDisciplines = (disciplines as Discipline[]).filter(d => d.enabled)
+import { disciplineStorage, type Discipline } from '@/utils/disciplineStorage'
 
 export default function DisciplinePage() {
   const navigate = useNavigate()
+  const [rules, setRules] = useState<Discipline[]>([])
   const [currentIndex, setCurrentIndex] = useState(0)
   const [inputValue, setInputValue] = useState('')
   const [isMatched, setIsMatched] = useState(false)
+  const [loaded, setLoaded] = useState(false)
 
-  const current = enabledDisciplines[currentIndex]
-  const progress = enabledDisciplines.length > 0
-    ? Math.round((currentIndex / enabledDisciplines.length) * 100)
+  const enabledRules = rules.filter(r => r.enabled)
+  const current = enabledRules[currentIndex]
+  const progress = enabledRules.length > 0
+    ? Math.round((currentIndex / enabledRules.length) * 100)
     : 100
+
+  // 加载规则
+  useEffect(() => {
+    setRules(disciplineStorage.getAll())
+    setLoaded(true)
+  }, [])
 
   // 检查输入是否完全匹配
   useEffect(() => {
@@ -31,6 +32,7 @@ export default function DisciplinePage() {
 
   // 页面加载时检查是否已经完成（防止直接访问）
   useEffect(() => {
+    if (!loaded) return
     const completed = localStorage.getItem(STORAGE_KEY_COMPLETED)
     const skipped = localStorage.getItem(STORAGE_KEY_SKIPPED)
     const today = todayStr()
@@ -38,23 +40,27 @@ export default function DisciplinePage() {
     if (completed === today || skipped === today) {
       navigate('/farm', { replace: true })
     }
-  }, [navigate])
+  }, [navigate, loaded])
 
-  // 没有守则时直接放行（放到 useEffect 里避免渲染期副作用）
+  // 没有启用的守则时直接放行
   useEffect(() => {
-    if (enabledDisciplines.length === 0) {
-      localStorage.setItem(STORAGE_KEY_COMPLETED, todayStr())
+    if (!loaded || enabledRules.length === 0) return
+    const completed = localStorage.getItem(STORAGE_KEY_COMPLETED)
+    const today = todayStr()
+
+    if (completed !== today) {
+      localStorage.setItem(STORAGE_KEY_COMPLETED, today)
+      message.info('暂无启用的守则，已自动放行~')
       navigate('/farm', { replace: true })
     }
-  }, [navigate])
+  }, [navigate, loaded, enabledRules.length])
 
   const handleNext = () => {
     if (!isMatched) return
-    if (currentIndex < enabledDisciplines.length - 1) {
+    if (currentIndex < enabledRules.length - 1) {
       setCurrentIndex(currentIndex + 1)
       setInputValue('')
     } else {
-      // 全部完成
       localStorage.setItem(STORAGE_KEY_COMPLETED, todayStr())
       message.success('栽培守则输入完成！')
       navigate('/farm', { replace: true })
@@ -75,7 +81,7 @@ export default function DisciplinePage() {
     navigate('/farm', { replace: true })
   }
 
-  if (enabledDisciplines.length === 0) return null
+  if (!loaded || enabledRules.length === 0) return null
 
   return (
     <div
@@ -114,7 +120,7 @@ export default function DisciplinePage() {
         />
 
         <div style={{ marginBottom: '16px', fontSize: '13px', color: '#666' }}>
-          第 {currentIndex + 1} / {enabledDisciplines.length} 条
+          第 {currentIndex + 1} / {enabledRules.length} 条
         </div>
 
         <div
@@ -152,7 +158,7 @@ export default function DisciplinePage() {
             onClick={handleNext}
             style={{ flex: 1 }}
           >
-            {currentIndex < enabledDisciplines.length - 1 ? '确认并继续' : '完成'}
+            {currentIndex < enabledRules.length - 1 ? '确认并继续' : '完成'}
           </Button>
           <Button onClick={handleSkip}>跳过</Button>
         </div>
