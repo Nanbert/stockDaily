@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Button, Progress, message } from 'antd'
+import { Button, Input, Progress, message } from 'antd'
 import disciplines from '@/data/disciplines.json'
 
 interface Discipline {
@@ -14,7 +14,13 @@ const enabledDisciplines = (disciplines as Discipline[]).filter(d => d.enabled)
 const STORAGE_KEY_COMPLETED = 'discipline_completed_date'
 const STORAGE_KEY_SKIPPED = 'discipline_skip_date'
 
-const todayStr = () => new Date().toISOString().slice(0, 10)
+const todayStr = () => {
+  const d = new Date()
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
 
 export default function DisciplinePage() {
   const navigate = useNavigate()
@@ -40,6 +46,14 @@ export default function DisciplinePage() {
     const today = todayStr()
 
     if (completed === today || skipped === today) {
+      navigate('/farm', { replace: true })
+    }
+  }, [navigate])
+
+  // 没有守则时直接放行（放到 useEffect 里避免渲染期副作用）
+  useEffect(() => {
+    if (enabledDisciplines.length === 0) {
+      localStorage.setItem(STORAGE_KEY_COMPLETED, todayStr())
       navigate('/farm', { replace: true })
     }
   }, [navigate])
@@ -71,12 +85,7 @@ export default function DisciplinePage() {
     navigate('/farm', { replace: true })
   }
 
-  if (enabledDisciplines.length === 0) {
-    // 没有规则，直接放行
-    localStorage.setItem(STORAGE_KEY_COMPLETED, todayStr())
-    navigate('/farm', { replace: true })
-    return null
-  }
+  if (enabledDisciplines.length === 0) return null
 
   return (
     <div
@@ -101,7 +110,7 @@ export default function DisciplinePage() {
         }}
       >
         <h2 style={{ marginBottom: '8px', fontSize: '24px', textAlign: 'center' }}>
-          🪴 栽培守则
+          栽培守则
         </h2>
         <p style={{ color: '#999', textAlign: 'center', marginBottom: '24px', fontSize: '13px' }}>
           请逐条输入交易纪律，强化心理约束
@@ -133,23 +142,16 @@ export default function DisciplinePage() {
           {current.content}
         </div>
 
-        <input
-          type="text"
+        <Input
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && isMatched) handleNext()
-          }}
+          onPressEnter={() => isMatched && handleNext()}
           placeholder="请完整输入上方规则..."
+          size="large"
           style={{
             width: '100%',
-            padding: '12px 16px',
             fontSize: '15px',
-            border: isMatched ? '2px solid #52c41a' : '2px solid #d9d9d9',
-            borderRadius: '8px',
-            outline: 'none',
             boxSizing: 'border-box',
-            transition: 'border-color 0.2s',
           }}
         />
 
