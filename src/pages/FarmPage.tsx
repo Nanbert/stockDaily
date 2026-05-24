@@ -9,6 +9,7 @@ import type { Position } from '@/types';
 import type { Quote } from '@/api';
 import { usePriceStore } from '@/stores';
 import { calculateTreeLevel } from '@/utils/treeLevel';
+import disciplines from '@/data/disciplines.json';
 
 // 徽章解锁条件定义
 const BADGE_CONDITIONS: Record<string, string> = {
@@ -80,6 +81,7 @@ export default function FarmPage() {
   };
 
   const prices = usePriceStore(s => s.prices);
+  const enabledDisciplines = (disciplines as Array<{ id: string; content: string; enabled: boolean }>).filter(d => d.enabled);
 
   useEffect(() => {
     loadData();
@@ -540,6 +542,42 @@ export default function FarmPage() {
                     icon={<DeleteOutlined />}
                     onClick={() => handleDeleteQuote(q.id)}
                   />
+                </div>
+              </Col>
+            ))}
+          </Row>
+        )}
+      </Card>
+
+      {/* 栽培守则 */}
+      <Card
+        title="🪴 栽培守则"
+        extra={
+          <span style={{ color: '#999', fontSize: '12px' }}>
+            共 {enabledDisciplines.length} 条
+          </span>
+        }
+        style={{ marginTop: 24 }}
+      >
+        {enabledDisciplines.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '20px', color: '#999', fontSize: '13px' }}>
+            暂无栽培守则，请在 src/data/disciplines.json 中添加你的交易纪律！
+          </div>
+        ) : (
+          <Row gutter={[12, 12]}>
+            {enabledDisciplines.map((rule) => (
+              <Col span={12} key={rule.id}>
+                <div
+                  style={{
+                    padding: '12px 16px',
+                    background: '#f6ffed',
+                    borderRadius: '8px',
+                    border: '1px solid #b7eb8f',
+                    fontSize: '13px',
+                    lineHeight: '1.6',
+                  }}
+                >
+                  {rule.content}
                 </div>
               </Col>
             ))}
