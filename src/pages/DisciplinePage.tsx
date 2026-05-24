@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Input, Progress, message } from 'antd'
 import disciplines from '@/data/disciplines.json'
+import { todayStr, STORAGE_KEY_COMPLETED, STORAGE_KEY_SKIPPED } from '@/utils/discipline'
 
 interface Discipline {
   id: string
@@ -10,17 +11,6 @@ interface Discipline {
 }
 
 const enabledDisciplines = (disciplines as Discipline[]).filter(d => d.enabled)
-
-const STORAGE_KEY_COMPLETED = 'discipline_completed_date'
-const STORAGE_KEY_SKIPPED = 'discipline_skip_date'
-
-const todayStr = () => {
-  const d = new Date()
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
 
 export default function DisciplinePage() {
   const navigate = useNavigate()
