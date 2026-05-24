@@ -1,0 +1,3 @@
+[
+  { "id": "rule_1", "content": "持仓必须满70天才能卖出", "enabled": true }
+]
