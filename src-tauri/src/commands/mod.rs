@@ -11,3 +11,4 @@ pub mod screener;
 pub mod game;
 pub mod t_monitor;
 pub mod quote;
+pub mod corporate_action;

@@ -352,3 +352,24 @@ export interface StrategySignal {
   generated_at: string
   is_viewed: boolean
 }
+
+// ========== 公司行为类型 ==========
+
+export interface CorporateAction {
+  id: number
+  trade_set_id: number
+  action_date: string
+  action_type: 'BONUS' | 'CONVERSION' | 'DIVIDEND'
+  ratio_text: string
+  ratio_number: number
+  note?: string
+  created_at: string
+}
+
+export interface CreateCorporateActionDto {
+  trade_set_id: number
+  action_date: string
+  action_type: 'BONUS' | 'CONVERSION' | 'DIVIDEND'
+  ratio_text: string
+  note?: string
+}

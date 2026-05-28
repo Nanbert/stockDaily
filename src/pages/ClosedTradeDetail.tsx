@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react'
-import { Card, Descriptions, Typography, Space, Button, Tag, Spin, Table, Alert, message } from 'antd'
+import { Card, Descriptions, Typography, Space, Button, Tag, Spin, Table, Alert, message, Modal, Form, Select, DatePicker, Input } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { useParams, useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
-import { tradeSetApi, tTradeApi } from '@/api'
+import { tradeSetApi, tTradeApi, corporateActionApi } from '@/api'
 import { usePriceStore, useRefresh } from '@/stores'
 import { useDataChangeListener } from '@/hooks/useDataChangeListener'
-import type { TradeSet, TradeSetOperation, TradeCategory, TPairWithDetail, TradeSetPnl } from '@/types'
+import type { TradeSet, TradeSetOperation, TradeCategory, TPairWithDetail, TradeSetPnl, CorporateAction } from '@/types'
 
 const { Title } = Typography
 
@@ -21,6 +21,9 @@ export default function ClosedTradeDetail() {
 
   const [tPairs, setTPairs] = useState<TPairWithDetail[]>([])
   const [pnl, setPnl] = useState<TradeSetPnl | null>(null)
+  const [corporateActions, setCorporateActions] = useState<CorporateAction[]>([])
+  const [showCorporateActionModal, setShowCorporateActionModal] = useState(false)
+  const [form] = Form.useForm()
 
   const { refreshKey } = useRefresh()
   useDataChangeListener()
@@ -42,16 +45,18 @@ export default function ClosedTradeDetail() {
     setLoading(true)
     setError(null)
     try {
-      const [setResult, pairs, pnlResult] = await Promise.all([
+      const [setResult, pairs, pnlResult, caResult] = await Promise.all([
         tradeSetApi.getTradeSetById(parsedId),
         tTradeApi.getTTradePairsBySet(parsedId),
         tradeSetApi.calculatePnl(parsedId),
+        corporateActionApi.getActions(parsedId),
       ])
 
       setTradeSet(setResult[0])
       setOperations(setResult[1])
       setTPairs(pairs)
       setPnl(pnlResult)
+      setCorporateActions(caResult)
     } catch (e: any) {
       console.error('加载交易详情失败:', e)
       const errorMsg = e?.toString() || '加载失败'
@@ -287,6 +292,43 @@ export default function ClosedTradeDetail() {
   const realtimePrice = prices[tradeSet.stock_code]?.price
   const displayPrice = isClosed ? closePrice : (realtimePrice ?? null)
 
+  const handleAddCorporateAction = async (values: any) => {
+    if (!tradeSet) return
+    try {
+      await corporateActionApi.addAction({
+        trade_set_id: tradeSet.id,
+        action_date: values.actionDate.format('YYYY-MM-DD'),
+        action_type: values.actionType,
+        ratio_text: values.ratioText,
+        note: values.note,
+      })
+      message.success('公司行为已录入，持仓成本已自动调整')
+      setShowCorporateActionModal(false)
+      loadDetail()
+    } catch (e: any) {
+      message.error(`录入失败: ${e?.toString() || '未知错误'}`)
+    }
+  }
+
+  const handleDeleteCorporateAction = async (id: number) => {
+    Modal.confirm({
+      title: '确认删除',
+      content: '删除后将自动反向回退持仓成本，确认删除？',
+      okText: '确认删除',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: async () => {
+        try {
+          await corporateActionApi.deleteAction(id)
+          message.success('已删除并回退成本')
+          loadDetail()
+        } catch (e: any) {
+          message.error(`删除失败: ${e?.toString() || '未知错误'}`)
+        }
+      },
+    })
+  }
+
   return (
     <div>
       <Space style={{ marginBottom: 24 }}>
@@ -380,6 +422,142 @@ export default function ClosedTradeDetail() {
           pagination={false}
         />
       </Card>
+
+      {/* 公司行为记录 */}
+      <Card
+        title="公司行为（分红送股）"
+        extra={
+          !isClosed && (
+            <Button type="primary" size="small" onClick={() => setShowCorporateActionModal(true)}>
+              添加公司行为
+            </Button>
+          )
+        }
+        style={{ marginBottom: 24 }}
+      >
+        {corporateActions.length === 0 ? (
+          <Typography.Text type="secondary">暂无公司行为记录</Typography.Text>
+        ) : (
+          <Table
+            columns={[
+              {
+                title: '日期',
+                dataIndex: 'action_date',
+                key: 'action_date',
+                width: 120,
+              },
+              {
+                title: '类型',
+                dataIndex: 'action_type',
+                key: 'action_type',
+                width: 100,
+                render: (type: string) => {
+                  const config: Record<string, { color: string; label: string }> = {
+                    BONUS: { color: 'orange', label: '送股' },
+                    CONVERSION: { color: 'cyan', label: '转增' },
+                    DIVIDEND: { color: 'red', label: '派息' },
+                  }
+                  const c = config[type] || { color: 'default', label: type }
+                  return <Tag color={c.color}>{c.label}</Tag>
+                },
+              },
+              {
+                title: '比例',
+                dataIndex: 'ratio_text',
+                key: 'ratio_text',
+                width: 120,
+              },
+              {
+                title: '调整后每股变化',
+                key: 'ratio_number',
+                width: 140,
+                render: (_: any, record: CorporateAction) => {
+                  if (record.action_type === 'DIVIDEND') {
+                    return `每股派息 ${(record.ratio_number).toFixed(4)} 元`
+                  }
+                  return `每股送 ${(record.ratio_number).toFixed(4)} 股`
+                },
+              },
+              {
+                title: '备注',
+                dataIndex: 'note',
+                key: 'note',
+                ellipsis: true,
+              },
+              {
+                title: '操作',
+                key: 'action',
+                width: 80,
+                render: (_: any, record: CorporateAction) => (
+                  <Button
+                    type="link"
+                    danger
+                    size="small"
+                    onClick={() => handleDeleteCorporateAction(record.id)}
+                  >
+                    删除
+                  </Button>
+                ),
+              },
+            ]}
+            dataSource={corporateActions}
+            rowKey="id"
+            pagination={false}
+            size="small"
+          />
+        )}
+      </Card>
+
+      {/* 公司行为录入弹窗 */}
+      <Modal
+        title="添加公司行为（分红送股）"
+        open={showCorporateActionModal}
+        onCancel={() => setShowCorporateActionModal(false)}
+        onOk={() => {
+          form.submit()
+        }}
+        okText="录入并自动调整成本"
+        width={500}
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={handleAddCorporateAction}
+        >
+          <Form.Item
+            name="actionType"
+            label="行为类型"
+            rules={[{ required: true, message: '请选择类型' }]}
+          >
+            <Select>
+              <Select.Option value="BONUS">送股</Select.Option>
+              <Select.Option value="CONVERSION">转增</Select.Option>
+              <Select.Option value="DIVIDEND">派息（现金分红）</Select.Option>
+            </Select>
+          </Form.Item>
+          <Form.Item
+            name="actionDate"
+            label="除权除息日"
+            rules={[{ required: true, message: '请选择日期' }]}
+          >
+            <DatePicker style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item
+            name="ratioText"
+            label="比例描述"
+            rules={[{ required: true, message: '请输入比例' }]}
+            help='格式如: 10送5、10转3、10派3元'
+          >
+            <Input placeholder="例如: 10送5" />
+          </Form.Item>
+          <Form.Item
+            name="note"
+            label="备注"
+          >
+            <Input.TextArea rows={2} placeholder="可选备注信息" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   )
 }

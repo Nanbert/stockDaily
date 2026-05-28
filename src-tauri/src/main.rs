@@ -66,6 +66,8 @@ async fn main() {
         ts += &typ::<CreateTradeSetDto>(&conf);
         ts += &typ::<TradeSet>(&conf);
         ts += &typ::<TradeSetOperation>(&conf);
+        ts += &typ::<CorporateAction>(&conf);
+        ts += &typ::<CreateCorporateActionDto>(&conf);
         ts += &typ::<TradeWithSet>(&conf);
         ts += &typ::<FeeConfig>(&conf);
         ts += &typ::<UpdateFeeConfigDto>(&conf);
@@ -216,6 +218,9 @@ async fn main() {
             commands::quote::get_random_quote,
             commands::quote::create_quote,
             commands::quote::delete_quote,
+            commands::corporate_action::add_corporate_action,
+            commands::corporate_action::delete_corporate_action,
+            commands::corporate_action::get_corporate_actions,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

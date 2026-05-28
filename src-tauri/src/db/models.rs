@@ -678,3 +678,85 @@ pub struct Quote {
     pub is_active: bool,
     pub created_at: String,
 }
+
+// ========== 公司行为系统 ==========
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, sqlx::Type, PartialEq, Eq, Type)]
+#[sqlx(type_name = "TEXT")]
+pub enum CorporateActionType {
+    #[sqlx(rename = "BONUS")]
+    #[serde(rename = "BONUS")]
+    Bonus,       // 送股
+    #[sqlx(rename = "CONVERSION")]
+    #[serde(rename = "CONVERSION")]
+    Conversion,  // 转增
+    #[sqlx(rename = "DIVIDEND")]
+    #[serde(rename = "DIVIDEND")]
+    Dividend,    // 派息（现金分红）
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct CorporateAction {
+    pub id: i64,
+    pub trade_set_id: i64,
+    pub action_date: String,
+    pub action_type: CorporateActionType,
+    pub ratio_text: String,
+    pub ratio_number: f64,
+    pub note: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Deserialize, Type)]
+pub struct CreateCorporateActionDto {
+    pub trade_set_id: i64,
+    pub action_date: String,
+    pub action_type: CorporateActionType,
+    pub ratio_text: String,
+    pub note: Option<String>,
+}
+
+impl CreateCorporateActionDto {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.action_date.trim().is_empty() {
+            return Err("除权日期不能为空".to_string());
+        }
+        if chrono::NaiveDate::parse_from_str(&self.action_date, "%Y-%m-%d").is_err() {
+            return Err("日期格式必须是 YYYY-MM-DD".to_string());
+        }
+        if self.ratio_text.trim().is_empty() {
+            return Err("比例描述不能为空".to_string());
+        }
+        Ok(())
+    }
+
+    /// 解析 ratio_text 得到 ratio_number
+    /// "10送5" -> 0.5, "10派3元" -> 0.3, "10转3" -> 0.3
+    pub fn parse_ratio(&self) -> Result<f64, String> {
+        let text = self.ratio_text.trim();
+
+        let re = regex::Regex::new(r"(\d+)\s*送\s*(\d+)").map_err(|e| format!("正则表达式错误: {}", e))?;
+        if let Some(caps) = re.captures(text) {
+            let base: f64 = caps.get(1).unwrap().as_str().parse().map_err(|_| "解析失败")?;
+            let ratio: f64 = caps.get(2).unwrap().as_str().parse().map_err(|_| "解析失败")?;
+            return Ok(ratio / base);
+        }
+
+        let re = regex::Regex::new(r"(\d+)\s*转\s*(\d+)").map_err(|e| format!("正则表达式错误: {}", e))?;
+        if let Some(caps) = re.captures(text) {
+            let base: f64 = caps.get(1).unwrap().as_str().parse().map_err(|_| "解析失败")?;
+            let ratio: f64 = caps.get(2).unwrap().as_str().parse().map_err(|_| "解析失败")?;
+            return Ok(ratio / base);
+        }
+
+        let re = regex::Regex::new(r"(\d+)\s*派\s*([0-9.]+)\s*元").map_err(|e| format!("正则表达式错误: {}", e))?;
+        if let Some(caps) = re.captures(text) {
+            let base: f64 = caps.get(1).unwrap().as_str().parse().map_err(|_| "解析失败")?;
+            let amount: f64 = caps.get(2).unwrap().as_str().parse().map_err(|_| "解析失败")?;
+            return Ok(amount / base);
+        }
+
+        Err(format!("无法解析比例: {}，支持格式如 10送5、10转3、10派3元", text))
+    }
+}

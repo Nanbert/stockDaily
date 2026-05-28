@@ -13,3 +13,4 @@ pub mod game_service;
 pub mod t_monitor;
 
 pub mod stop_loss;
+pub mod corporate_action_service;
