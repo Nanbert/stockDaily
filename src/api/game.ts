@@ -134,7 +134,7 @@ export const gameApi = {
     peak_time: string
     sell_time: string
   }): Promise<number> =>
-    callApi('create_t_regret', data),
+    callApi('create_t_regret', { dto: data }),
 
   /** 获取某股票的历史后悔次数 */
   getRegretCount: (stock_code: string): Promise<number> =>
