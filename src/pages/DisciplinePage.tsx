@@ -42,16 +42,17 @@ export default function DisciplinePage() {
     }
   }, [navigate, loaded])
 
-  // 没有启用的守则时直接放行
+  // 没有启用的守则时自动放行
   useEffect(() => {
-    if (!loaded || enabledRules.length === 0) return
-    const completed = localStorage.getItem(STORAGE_KEY_COMPLETED)
-    const today = todayStr()
-
-    if (completed !== today) {
-      localStorage.setItem(STORAGE_KEY_COMPLETED, today)
-      message.info('暂无启用的守则，已自动放行~')
-      navigate('/farm', { replace: true })
+    if (!loaded) return
+    if (enabledRules.length === 0) {
+      const completed = localStorage.getItem(STORAGE_KEY_COMPLETED)
+      const today = todayStr()
+      if (completed !== today) {
+        localStorage.setItem(STORAGE_KEY_COMPLETED, today)
+        message.info('暂无启用的守则，已自动放行~')
+        navigate('/farm', { replace: true })
+      }
     }
   }, [navigate, loaded, enabledRules.length])
 

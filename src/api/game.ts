@@ -131,6 +131,7 @@ export const gameApi = {
     peak_profit: number
     peak_profit_rate: number
     final_profit: number
+    regret_amount: number
     peak_time: string
     sell_time: string
   }): Promise<number> =>

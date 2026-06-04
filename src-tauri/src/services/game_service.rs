@@ -242,6 +242,7 @@ pub async fn create_regret(
     peak_profit: f64,
     peak_profit_rate: f64,
     final_profit: f64,
+    regret_amount: f64,
     peak_time: &str,
     sell_time: &str,
 ) -> Result<i64> {
@@ -249,8 +250,8 @@ pub async fn create_regret(
         r#"
         INSERT INTO t_regrets
         (stock_code, stock_name, position_id, peak_profit, peak_profit_rate,
-         final_profit, peak_time, sell_time)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         final_profit, regret_amount, peak_time, sell_time)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
     )
     .bind(stock_code)
@@ -259,6 +260,7 @@ pub async fn create_regret(
     .bind(peak_profit)
     .bind(peak_profit_rate)
     .bind(final_profit)
+    .bind(regret_amount)
     .bind(peak_time)
     .bind(sell_time)
     .execute(pool)

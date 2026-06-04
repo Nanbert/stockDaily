@@ -46,6 +46,7 @@ pub struct CreateRegretDto {
     pub peak_profit: f64,
     pub peak_profit_rate: f64,
     pub final_profit: f64,
+    pub regret_amount: f64,
     pub peak_time: String,
     pub sell_time: String,
 }
@@ -61,6 +62,7 @@ pub async fn create_t_regret(dto: CreateRegretDto) -> Result<i64> {
         dto.peak_profit,
         dto.peak_profit_rate,
         dto.final_profit,
+        dto.regret_amount,
         &dto.peak_time,
         &dto.sell_time,
     )

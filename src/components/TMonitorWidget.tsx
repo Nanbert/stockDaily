@@ -115,16 +115,17 @@ export default function TMonitorWidget() {
 
       // 仅当 peak_profit > final_profit 且 peak_profit > 0 时记录"后悔"
       if (result.peak_profit > 0 && result.peak_profit > result.profit) {
+        const regretAmount = result.peak_profit - result.profit
         await gameApi.createTRegret({
           stock_code: result.stock_code,
           stock_name: result.stock_name,
           peak_profit: result.peak_profit,
           peak_profit_rate: result.peak_profit_rate,
           final_profit: result.profit,
+          regret_amount: regretAmount,
           peak_time: result.buy_time,
           sell_time: result.sell_time,
         })
-        const regretAmount = result.peak_profit - result.profit
         message.warning(`📝 已记录后悔：本次少赚 ¥${regretAmount.toFixed(0)}`)
       } else {
         message.success(`✅ 卖出确认：本次盈利 ¥${result.profit.toFixed(0)}`)

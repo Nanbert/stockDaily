@@ -18,6 +18,8 @@ export type CreateTradeSetDto = { stock_code: string; stock_name: string; start_
 
 
 
+
+
 export type FeeConfig = { commission_rate: number; stamp_tax_rate: number; transfer_fee_rate: number; min_commission: number }
 export type UpdateFeeConfigDto = { commission_rate: number; stamp_tax_rate: number; transfer_fee_rate: number; min_commission: number }
 
