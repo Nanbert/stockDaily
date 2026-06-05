@@ -2,7 +2,8 @@ import { Form, Input, InputNumber, Select, DatePicker, Button, Modal, AutoComple
 import { useEffect, useState } from 'react'
 import dayjs from 'dayjs'
 import { searchStocks } from '@/data/stockList'
-import type { Trade, CreateTradeDto, UpdateTradeDto } from '@/types'
+import { positionApi } from '@/api/position'
+import type { Trade, CreateTradeDto, UpdateTradeDto, Position } from '@/types'
 
 interface TradeFormProps {
   visible: boolean
@@ -23,6 +24,7 @@ export default function TradeForm({
 }: TradeFormProps) {
   const [form] = Form.useForm()
   const [searchOptions, setSearchOptions] = useState<{ value: string; label: string; name: string }[]>([])
+  const [positionStocks, setPositionStocks] = useState<Position[]>([])
 
   // 编辑模式下填充表单
   useEffect(() => {
@@ -42,7 +44,13 @@ export default function TradeForm({
       setSearchOptions([])
     } else if (visible && !editingTrade) {
       form.resetFields()
-      setSearchOptions([])
+      setSearchOptions(
+        positionStocks.map(p => ({
+          value: p.stock_code,
+          label: `${p.stock_code}  ${p.stock_name}（持仓 ${p.quantity}股）`,
+          name: p.stock_name,
+        }))
+      )
       form.setFieldsValue({
         trade_date: dayjs(),
         commission: 0,
@@ -52,9 +60,21 @@ export default function TradeForm({
     }
   }, [visible, editingTrade, form])
 
+  useEffect(() => {
+    if (visible && !editingTrade) {
+      positionApi.getPositions().then(setPositionStocks).catch(() => setPositionStocks([]))
+    }
+  }, [visible, editingTrade])
+
   const handleStockSearch = (value: string) => {
     if (!value || value.trim() === '') {
-      setSearchOptions([])
+      setSearchOptions(
+        positionStocks.map(p => ({
+          value: p.stock_code,
+          label: `${p.stock_code}  ${p.stock_name}（持仓 ${p.quantity}股）`,
+          name: p.stock_name,
+        }))
+      )
       return
     }
     const results = searchStocks(value)
